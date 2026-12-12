@@ -20,6 +20,7 @@ static int unmapped_reports;
 
 static void unmapped(const char *what, uint32_t a)
 {
+    if (a >= 0xF80000) return;            /* ROM space: only reached when the game quits */
     if (unmapped_reports < 32) {
         unmapped_reports++;
         amiga_log("unmapped %s at %06x", what, a);

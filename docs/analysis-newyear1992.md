@@ -48,3 +48,12 @@ Level 1 briefing → gameplay → level complete with access code. Runs ~8x real
 
 Known issues: thin red line at the left/right ends of the menu scroller (likely copper
 colour-change timing); audio not yet verified by ear.
+
+## Game facts found with the harness
+
+- Game code: $000400–$006AEA and $01561A–$015ED4, unchanged from load to gameplay; no
+  self-modifying code seen; the boot loader is never called after start-up (the game has its own disk routine).
+- QUIT (menu) runs $0030B4: disables interrupts/DMA and `jmp $FC0002` (Kickstart reboot).
+  Native behaviour: quit the app.
+- $00822B = current level, 0-based (harness `--level N` pokes it on the menu).
+- Levels 3 and 4 load and play (checked via the level variable).

@@ -13,26 +13,44 @@
 
 /* ---------------- Musashi glue ---------------- */
 unsigned int m68k_read_memory_8(unsigned int a)  { return mem_read8(a); }
-unsigned int m68k_read_memory_16(unsigned int a) { return mem_read16(a); }
+#define STUB_ADDR 0xEFFFF0           /* RTE stub for vectors the game never set: outside RAM so the game can't overwrite it */
+unsigned int m68k_read_memory_16(unsigned int a) { return (a & 0xFFFFFF) == STUB_ADDR ? 0x4E73 : mem_read16(a); }
 unsigned int m68k_read_memory_32(unsigned int a) { return mem_read32(a); }
-void m68k_write_memory_8(unsigned int a, unsigned int v)  { mem_write8(a, v); }
-void m68k_write_memory_16(unsigned int a, unsigned int v) { mem_write16(a, v); }
-void m68k_write_memory_32(unsigned int a, unsigned int v) { mem_write32(a, v); }
+static uint8_t *coverage;            /* 1 bit per even address in the 16 MB space */
+static unsigned last_pc;
+static int smc_reports;
+static inline bool executed(unsigned a) { a &= 0xFFFFFE; return coverage && (coverage[a >> 4] & (1 << ((a >> 1) & 7))); }
+static void smc_check(unsigned a, int n)
+{
+    if (!coverage) return;
+    for (int i = 0; i < n; i += 2) if (executed(a + i) && smc_reports < 200) {
+        smc_reports++;
+        amiga_log("SMC: write to executed code %06x from pc %06x", (a + i) & 0xFFFFFF, last_pc);
+    }
+}
+void m68k_write_memory_8(unsigned int a, unsigned int v)  { smc_check(a & ~1u, 1); mem_write8(a, v); }
+void m68k_write_memory_16(unsigned int a, unsigned int v) { smc_check(a, 2); mem_write16(a, v); }
+void m68k_write_memory_32(unsigned int a, unsigned int v) { smc_check(a, 4); mem_write32(a, v); }
 unsigned int m68k_read_disassembler_8(unsigned int a)  { return mem_read8(a); }
 unsigned int m68k_read_disassembler_16(unsigned int a) { return mem_read16(a); }
 unsigned int m68k_read_disassembler_32(unsigned int a) { return mem_read32(a); }
 
 void cpu_set_irq(int level) { m68k_set_irq((unsigned)level); }
 
-#define STUB_ADDR 0x000FF0           /* RTE stub for vectors the game never set */
-static uint8_t *coverage;            /* 1 bit per even address in the 16 MB space */
-static unsigned last_pc;
+int coverage_from_frame;
+static bool quit_requested;
 
 void hl_instr_hook(unsigned int pc)
 {
     pc &= 0xFFFFFF;
-    if (coverage) coverage[pc >> 4] |= (uint8_t)(1 << ((pc >> 1) & 7));
+    if (coverage && cu.frame >= coverage_from_frame) coverage[pc >> 4] |= (uint8_t)(1 << ((pc >> 1) & 7));
     if (pc == STUB_ADDR) amiga_log("unhandled exception, came from pc %06x (vector stub)", last_pc);
+    if (pc >= 0xF80000 && !quit_requested) {                 /* jump into Kickstart ROM = the game's QUIT (reboot) */
+        amiga_log("game jumped to ROM %06x from %06x: quitting", pc, last_pc);
+        quit_requested = true;
+        amiga_verbose = 0;
+        m68k_end_timeslice();
+    }
     last_pc = pc;
 }
 
@@ -81,8 +99,7 @@ static void boot(const uint8_t *adf)
     paula_reset();
     floppy_insert(adf, 901120);
 
-    /* stub exception handler: RTE */
-    chipram[STUB_ADDR] = 0x4E; chipram[STUB_ADDR + 1] = 0x73;
+    /* exception vectors point at an RTE stub served by m68k_read_memory_16 */
     for (int v = 2; v < 64; v++) mem_write32((uint32_t)v * 4, STUB_ADDR);
     mem_write32(0, 0x0007FFF0);            /* reset SSP */
     mem_write32(4, 0x00070000);            /* reset PC */
@@ -107,6 +124,20 @@ static void boot(const uint8_t *adf)
     cu.dmacon = 0x0200 | 0x0010;
 }
 
+static void write_coverage(const char *path, bool report)
+{
+    char tmp[1024];
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *cf = fopen(tmp, "w");
+    if (!cf) return;
+    unsigned n = 0;
+    for (unsigned a = 0; a < 0xF80000; a += 2)          /* ROM space excluded */
+        if (coverage[a >> 4] & (1 << ((a >> 1) & 7))) { fprintf(cf, "%06x\n", a); n++; }
+    fclose(cf);
+    rename(tmp, path);
+    if (report) fprintf(stderr, "coverage: %u instruction addresses\n", n);
+}
+
 static int cycle_debt;
 
 static void run_frame(void)
@@ -118,7 +149,7 @@ static void run_frame(void)
         int total = done + cycle_debt;
         custom_run(total / CPU_PER_CCK);
         cycle_debt = total % CPU_PER_CCK;
-    } while (!custom_frame_done());
+    } while (!custom_frame_done() && !quit_requested);
 }
 
 /* SDL scancode -> Amiga raw keycode */
@@ -162,6 +193,12 @@ static int amiga_key(SDL_Scancode sc)
 }
 
 /* scripted input for headless runs: --click frame:dx:dy moves the mouse then clicks */
+typedef struct { int frame; unsigned addr, val; } Poke;
+static Poke pokes[16];
+static int npokes;
+typedef struct { int frame; const char *path; } Dump;
+static Dump dumps[16];
+static int ndumps;
 typedef struct { int frame, dx, dy; } Click;
 static Click clicks[64];
 static int nclicks;
@@ -181,7 +218,23 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--shot-every") && i + 1 < argc) shot_every = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--shot-prefix") && i + 1 < argc) shot_prefix = argv[++i];
         else if (!strcmp(argv[i], "--coverage") && i + 1 < argc) coverage_path = argv[++i];
+        else if (!strcmp(argv[i], "--coverage-from") && i + 1 < argc) coverage_from_frame = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) wav_path = argv[++i];
+        else if (!strcmp(argv[i], "--poke") && i + 1 < argc && npokes < 16) {
+            sscanf(argv[++i], "%d:%x:%x", &pokes[npokes].frame, &pokes[npokes].addr, &pokes[npokes].val);
+            npokes++;
+        }
+        else if (!strcmp(argv[i], "--level") && i + 1 < argc && npokes < 16) {
+            /* debug: start at level N (1-4). $822B holds the 0-based level; the menu is up by frame 1250 */
+            pokes[npokes].frame = 1250; pokes[npokes].addr = 0x822B; pokes[npokes].val = (unsigned)(atoi(argv[++i]) - 1) & 3;
+            npokes++;
+        }
+        else if (!strcmp(argv[i], "--dump") && i + 1 < argc && ndumps < 16) {
+            char *a = argv[++i];
+            dumps[ndumps].frame = atoi(a);
+            char *c = strchr(a, ':');
+            dumps[ndumps++].path = c ? c + 1 : "dump.bin";
+        }
         else if (!strcmp(argv[i], "--verbose") && i + 1 < argc) amiga_verbose = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--click") && i + 1 < argc && nclicks < 64) {
             Click c = { 0 };
@@ -264,13 +317,20 @@ int main(int argc, char **argv)
         }
         if (getenv("HL_VERBOSE_FRAME") && f == atoi(getenv("HL_VERBOSE_FRAME"))) amiga_verbose = 3;
         else if (amiga_verbose == 3) amiga_verbose = 1;
+        for (int k = 0; k < npokes; k++) if (pokes[k].frame == f) mem_write8(pokes[k].addr, pokes[k].val);
         run_frame();
+        if (quit_requested) frames = f;
+        if (coverage_path && f % 250 == 249) write_coverage(coverage_path, false);
         int n;
         while ((n = paula_fetch(abuf, 4096)) > 0) {
             if (wav) { fwrite(abuf, 4, (size_t)n, wav); wav_bytes += (uint32_t)n * 4; }
             /* keep latency bounded: skip audio if more than ~120 ms is already queued */
             if (audio && SDL_GetAudioStreamQueued(audio) < 48000 * 4 * 120 / 1000)
                 SDL_PutAudioStreamData(audio, abuf, n * 4);
+        }
+        for (int d = 0; d < ndumps; d++) if (dumps[d].frame == f) {
+            FILE *df = fopen(dumps[d].path, "wb");
+            if (df) { fwrite(chipram, 1, sizeof chipram, df); fclose(df); }
         }
         if (shot_every && f % shot_every == 0) {
             char p[512];
@@ -302,16 +362,7 @@ int main(int argc, char **argv)
         fwrite(h, 1, 44, wav);
         fclose(wav);
     }
-    if (coverage_path) {
-        FILE *cf = fopen(coverage_path, "w");
-        if (cf) {
-            unsigned n = 0;
-            for (unsigned a = 0; a < 0x1000000; a += 2)
-                if (coverage[a >> 4] & (1 << ((a >> 1) & 7))) { fprintf(cf, "%06x\n", a); n++; }
-            fclose(cf);
-            fprintf(stderr, "coverage: %u instruction addresses\n", n);
-        }
-    }
+    if (coverage_path) write_coverage(coverage_path, true);
     fprintf(stderr, "pc=%06x sr=%04x frames=%d\n", m68k_get_reg(NULL, M68K_REG_PC), m68k_get_reg(NULL, M68K_REG_SR), cu.frame);
     if (!headless) SDL_Quit();
     return 0;
