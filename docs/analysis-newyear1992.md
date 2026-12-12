@@ -57,3 +57,31 @@ colour-change timing); audio not yet verified by ear.
   Native behaviour: quit the app.
 - $00822B = current level, 0-based (harness `--level N` pokes it on the menu).
 - Levels 3 and 4 load and play (checked via the level variable).
+
+## Disk files and modding (tools/modkit/modkit.py; now works on gamefiles/data)
+
+- File table at 0x400: 12-byte name + 4-byte length, files back to back in table order. The first
+  entry (`GASTONSPLATT`, 0x32C00) covers boot block, table, levels and blank space. Loader and game
+  both look files up by name; tested: files can move (shifted by 0x100, or moved down to 0x4000).
+- Levels: uncompressed, 2048 bytes each from 0xC00 (5 entries; 4 played). Standard Lemmings LVL
+  header: release rate, lemmings, to save, minutes, then 8 skill counts (climber, floater, bomber,
+  blocker, builder, basher, miner, digger); title in the last 32 bytes. Edits show up in game.
+- IFF ILBM pictures: Icons (menu, 640x192x16), loadpic (no FORM header), Psygnosis, dmalogo, rampic.
+  The game's decoder ($3760) scans for BODY, decodes exactly BODY-length bytes with fixed dimensions,
+  and ignores CMAP (palette changes have no effect, tested) and the other chunks (stripping them,
+  tested: identical screenshots). Icons has animation frames after the FORM, used from a hard-coded
+  address ($45E0C = load address $39CB0 + $C15C): picture files must keep their size and layout.
+- Ground1-4, Objects1-4 (level terrain/objects), panel1/2, tunes and Code are packed in a custom
+  format (high entropy, no known header); not editable yet.
+
+## No disk image at runtime (2026-12-12)
+
+The disk is unpacked once (`tools/unpack_disk.py` -> `gamefiles/data/`: 41 files, level1-5.lvl,
+loader.bin). The game's disk routine at $6638 and the boot loader's copy at $7945C (same API:
+command in D1, status in D0, work area at A5) are replaced by `src/amiga/gamedata.c`, called from
+the recompiled code (recomp hook) and from the harness (instruction hook). Commands used: 5 set
+up + read table, 0 load file by name (D1 = size), 1 load level D0 (D1 = disk offset), 2 read
+table. The rebuilt table is byte-identical to disk 0x400-0x13FF (checked by the unpack tool).
+Floppy emulation removed. Checks: return values match a trace of the real routine; game code,
+table, Icons and panel1 in memory identical at the menu; levels 1-4 and QUIT play; verify build
+0 mismatches over boot, menu, Level 1, Level 2 briefing (22.8M blocks). Loading is now instant.

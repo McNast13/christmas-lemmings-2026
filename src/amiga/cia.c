@@ -34,7 +34,7 @@ uint8_t cia_a_pra_inputs(void)
 {
     uint8_t v = 0xFF;
     if (mouse_left_down) v &= ~0x40;
-    v = (v & ~0x3C) | (floppy_pra_bits() & 0x3C);
+    /* bits 5..2 (drive RDY/TK0/WPRO/CHNG, active low) stay high: no floppy drive */
     return v;
 }
 
@@ -88,12 +88,7 @@ void cia_write(CIA *c, int reg, uint8_t v)
 {
     switch (reg) {
     case 0x0: c->pra = v; break;
-    case 0x1: {
-        uint8_t old = (c->prb & c->ddrb) | (0xFF & ~c->ddrb);
-        c->prb = v;
-        if (c == &cia_b) floppy_prb_write(old, (c->prb & c->ddrb) | (0xFF & ~c->ddrb));
-        break;
-    }
+    case 0x1: c->prb = v; break;
     case 0x2: c->ddra = v; break;
     case 0x3:
         c->ddrb = v;

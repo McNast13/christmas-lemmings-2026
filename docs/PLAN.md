@@ -1,7 +1,7 @@
 # Plan — native macOS port of New Year Lemmings 1992 (Amiga)
 
 Goal: the original game, statically recompiled from 68000 code to C, running natively on
-macOS (arm64 + x86_64), shipped as a signed, notarised `.dmg` with the game disk bundled.
+macOS (arm64 + x86_64), shipped as a signed, notarised `.dmg` with the game files bundled (unpacked once from the disk image; no `.adf` at runtime).
 
 ## Steps
 
@@ -21,12 +21,14 @@ macOS (arm64 + x86_64), shipped as a signed, notarised `.dmg` with the game disk
    memory interface. Lockstep comparison against the harness (registers + memory per
    block) until identical over recorded play sessions.
 4. **Native app + release**
-   SDL3 front end (Retina scaling, full screen, mouse capture, audio, pause), disk bundled in
-   Resources with a sha1 check at start-up, universal binary, Developer ID signing,
+   SDL3 front end (Retina scaling, full screen, mouse capture, audio, pause), game files
+   (`tools/unpack_disk.py`) bundled in Resources/data and checked at start-up, universal binary, Developer ID signing,
    notarisation, `.dmg`. Tested by you on your Mac before any commit.
 
 ## Dropped
 - Holiday Lemmings 1993 (out of scope).
-- Launcher / import / download flow (disk is bundled).
+- Launcher / import / download flow (game files are bundled).
+- Floppy controller emulation and the `.adf` at runtime (2026-12-12): the game's disk routine
+  ($6638, and the boot loader's copy at $7945C) is replaced by native code serving the files.
 - Offline file-table/decompression tools and PNG previews (the harness runs the real loader).
 - Removing crack marks ("FLT RULEZ!" sign and loading picture stay).

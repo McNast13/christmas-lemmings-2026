@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 typedef struct {
-    const char *adf_path;
+    const char *data_dir;  /* game files from tools/unpack_disk.py */
     bool headless;
     int frames;            /* stop after this many frames (-1 = run until closed) */
 } FeConfig;
@@ -17,8 +17,8 @@ extern FeConfig fe;
 /* returns number of argv entries consumed at argv[i] (0 = not a front-end option) */
 int  fe_parse_arg(int argc, char **argv, int i);
 bool fe_init(const char *title);
-uint8_t *fe_load_adf(void);          /* loads and checks the disk image */
-void amiga_boot(const uint8_t *adf); /* reset chips, insert disk, place the loader at $70000 */
+bool fe_load_data(void);             /* loads the game files (--data, the app bundle, or gamefiles/data) */
+void amiga_boot(void);               /* reset chips, place the loader at $70000 */
 
 void fe_before_frame(int frame);     /* host events -> Amiga input, scripted input, pokes */
 bool fe_after_frame(int frame);      /* audio, dumps, shots, present, pace; false = stop */

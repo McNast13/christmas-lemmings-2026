@@ -1,7 +1,7 @@
 /* Internal emulator harness: Musashi 68000 + the native chip layer.
  * Development tool only (reference + code capture); never shipped.
  *
- *   lemmings_harness [--adf path] [--headless] [--frames N] [--shot-every N] [--shot-prefix p]
+ *   lemmings_harness [--data dir] [--headless] [--frames N] [--shot-every N] [--shot-prefix p]
  *                    [--coverage file] [--verbose N] [--click f:x:y ...]
  */
 #include "../amiga/amiga.h"
@@ -45,6 +45,27 @@ static uint16_t *seen_op;
 static uint8_t *seen_flag;
 static int code_change_reports;
 
+/* --trace-disk: log every call into the game's disk routine ($6638) and the boot loader's copy
+ * ($7945C): command, arguments, file name, and the D0/D1 it returns */
+static bool trace_disk;
+static struct { bool on; uint32_t ret, sp, d1; } dcall;
+static void trace_disk_hook(unsigned pc)
+{
+    if (pc == 0x6638 || pc == 0x7945C) {
+        uint32_t a0 = m68k_get_reg(NULL, M68K_REG_A0), sp = m68k_get_reg(NULL, M68K_REG_A7);
+        char name[16] = "";
+        for (int i = 0; i < 12; i++) { uint8_t c = chipram[(a0 + i) & CHIP_MASK]; if (c < 32 || c > 126) break; name[i] = (char)c; }
+        dcall.on = true; dcall.sp = sp; dcall.ret = chip_r16(sp) << 16 | chip_r16(sp + 2);
+        dcall.d1 = m68k_get_reg(NULL, M68K_REG_D1);
+        amiga_log("DISK %s cmd %u D0=%08x A0=%06x '%s' A1=%06x A5=%06x ret=%06x frame %d", pc == 0x6638 ? "game" : "boot",
+                  dcall.d1, m68k_get_reg(NULL, M68K_REG_D0), a0, name, m68k_get_reg(NULL, M68K_REG_A1),
+                  m68k_get_reg(NULL, M68K_REG_A5), dcall.ret, cu.frame);
+    } else if (dcall.on && pc == dcall.ret && m68k_get_reg(NULL, M68K_REG_A7) == dcall.sp + 4) {
+        dcall.on = false;
+        amiga_log("DISK   -> D0=%08x D1=%08x", m68k_get_reg(NULL, M68K_REG_D0), m68k_get_reg(NULL, M68K_REG_D1));
+    }
+}
+
 void hl_instr_hook(unsigned int pc)
 {
     pc &= 0xFFFFFF;
@@ -59,6 +80,20 @@ void hl_instr_hook(unsigned int pc)
         }
     }
     if (coverage && cu.frame >= coverage_from_frame) coverage[pc >> 4] |= (uint8_t)(1 << ((pc >> 1) & 7));
+    if (trace_disk) trace_disk_hook(pc);
+    if (pc == 0x6638 || pc == 0x7945C) {                      /* disk routine: native, from the data files */
+        uint32_t D[8], A[8];
+        for (int i = 0; i < 8; i++) { D[i] = m68k_get_reg(NULL, M68K_REG_D0 + i); A[i] = m68k_get_reg(NULL, M68K_REG_A0 + i); }
+        gamedata_disk_call(D, A);
+        m68k_set_reg(M68K_REG_D0, D[0]);
+        m68k_set_reg(M68K_REG_D1, D[1]);
+        uint32_t sp = A[7];
+        m68k_set_reg(M68K_REG_A7, sp + 4);
+        m68k_set_reg(M68K_REG_PC, (uint32_t)chip_r16(sp) << 16 | chip_r16(sp + 2));
+        if (trace_disk) { dcall.on = false; amiga_log("DISK   -> D0=%08x D1=%08x (native)", D[0], D[1]); }
+        last_pc = pc;
+        return;
+    }
     if (pc == STUB_ADDR) amiga_log("unhandled exception, came from pc %06x (vector stub)", last_pc);
     if (pc >= 0xF80000 && !quit_requested) {                 /* jump into Kickstart ROM = the game's QUIT (reboot) */
         amiga_log("game jumped to ROM %06x from %06x: quitting", pc, last_pc);
@@ -125,13 +160,13 @@ int main(int argc, char **argv)
         if (used) { i += used - 1; continue; }
         if (!strcmp(argv[i], "--coverage") && i + 1 < argc) coverage_path = argv[++i];
         else if (!strcmp(argv[i], "--coverage-from") && i + 1 < argc) coverage_from_frame = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--trace-disk")) trace_disk = true;
         else if (!strcmp(argv[i], "--check-code")) { seen_op = calloc(CHIP_SIZE / 2, 2); seen_flag = calloc(CHIP_SIZE / 2, 1); }
         else { fprintf(stderr, "unknown argument %s\n", argv[i]); return 2; }
     }
-    uint8_t *adf = fe_load_adf();
-    if (!adf) return 1;
+    if (!fe_load_data()) return 1;
     if (coverage_path) coverage = calloc(1, 1 << 20);
-    amiga_boot(adf);
+    amiga_boot();
     boot_cpu();
     if (!fe_init("Lemmings harness (internal)")) return 1;
     for (int f = 0; ; f++) {

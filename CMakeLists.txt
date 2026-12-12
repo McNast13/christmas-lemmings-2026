@@ -11,7 +11,7 @@ find_package(SDL3 REQUIRED CONFIG)
 
 # Native Amiga chip layer (shared by the harness and the native build)
 add_library(amiga STATIC
-  src/amiga/mem.c src/amiga/custom.c src/amiga/cia.c src/amiga/floppy.c src/amiga/paula.c)
+  src/amiga/mem.c src/amiga/custom.c src/amiga/cia.c src/amiga/paula.c src/amiga/gamedata.c)
 target_include_directories(amiga PUBLIC src/amiga)
 target_compile_options(amiga PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
@@ -49,3 +49,10 @@ add_executable(newyear_lemmings src/native/runtime.c ${CMAKE_BINARY_DIR}/game_co
 target_include_directories(newyear_lemmings PRIVATE src/native)
 target_link_libraries(newyear_lemmings PRIVATE frontend)
 set_source_files_properties(${CMAKE_BINARY_DIR}/game_code.c PROPERTIES COMPILE_OPTIONS "-O1;-Wno-unused-label;-Wno-unused-variable;-Wno-parentheses-equality")
+
+# Verification build (development only): every recompiled block is re-run on Musashi
+# from the same state and compared (registers, flags, memory accesses).
+add_executable(newyear_lemmings_verify src/native/runtime.c src/native/verify.c ${CMAKE_BINARY_DIR}/game_code.c ${MUSASHI_SRC})
+target_include_directories(newyear_lemmings_verify PRIVATE src/native ${MUSASHI})
+target_compile_definitions(newyear_lemmings_verify PRIVATE RT_VERIFY MUSASHI_CNF="m68kconf_verify.h")
+target_link_libraries(newyear_lemmings_verify PRIVATE frontend)

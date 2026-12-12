@@ -104,12 +104,10 @@ void    cia_tod_hsync(void);
 void    cia_key_event(uint8_t amiga_keycode, bool down);
 uint8_t cia_a_pra_inputs(void);
 
-/* ---- floppy ---- */
-bool    floppy_insert(const uint8_t *adf, uint32_t size);
-void    floppy_prb_write(uint8_t old, uint8_t now);
-uint8_t floppy_pra_bits(void);          /* RDY/TK0/WPRO/CHNG (active low bits 5..2) */
-void    floppy_dma_start(void);
-void    floppy_run(int cck);
+/* ---- game data (plain files; replaces the game's disk routine, see gamedata.c) ---- */
+bool    gamedata_load(const char *dir);           /* loads every game file, false if any is missing */
+const uint8_t *gamedata_loader(void);             /* the 4 KB second-stage loader (goes to $70000) */
+void    gamedata_disk_call(uint32_t *D, const uint32_t *A);  /* one call of the disk routine */
 
 /* ---- audio ---- */
 void    paula_reset(void);

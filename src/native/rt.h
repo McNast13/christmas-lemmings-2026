@@ -18,7 +18,8 @@ void rt_stop_wait(uint32_t ipl);     /* STOP: run the chips until an interrupt a
 
 /* verification hooks (no-ops unless built with RT_VERIFY) */
 #ifdef RT_VERIFY
-struct RtState;
+void rt_verify_abort(void);
+void rt_verify_summary(void);
 void rt_verify_block(uint32_t pc, const uint32_t *D, const uint32_t *A, uint32_t sr, uint32_t usp, uint32_t ssp);
 #endif
 

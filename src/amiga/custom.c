@@ -146,7 +146,6 @@ void custom_write(uint32_t reg, uint16_t v)
     case 0x020: setw_hi(&cu.dskpt, v); break;
     case 0x022: setw_lo(&cu.dskpt, v); break;
     case 0x024:
-        if ((v & 0x8000) && (cu.dsklen_prev & 0x8000)) { cu.dsklen = v; floppy_dma_start(); }
         cu.dsklen = v;
         cu.dsklen_prev = v;
         break;
@@ -502,7 +501,6 @@ void custom_run(int cck)
             }
         }
     }
-    floppy_run(total);
     paula_run(total);
     eclock_frac += total;               /* E clock = colour clock / 5 */
     if (eclock_frac >= 5) {

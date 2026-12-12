@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-FeConfig fe = { "gamefiles/newyear1992.adf", false, -1 };
+FeConfig fe = { NULL, false, -1 };
 
 static const char *shot_prefix = "shot";
 static int shot_every;
@@ -37,7 +37,7 @@ int fe_parse_arg(int argc, char **argv, int i)
     if (!strcmp(a, "--headless")) { fe.headless = true; return 1; }
     if (!has) return 0;
     const char *v = argv[i + 1];
-    if (!strcmp(a, "--adf")) fe.adf_path = v;
+    if (!strcmp(a, "--data")) fe.data_dir = v;
     else if (!strcmp(a, "--frames")) fe.frames = atoi(v);
     else if (!strcmp(a, "--shot-every")) shot_every = atoi(v);
     else if (!strcmp(a, "--shot-prefix")) shot_prefix = v;
@@ -62,27 +62,31 @@ int fe_parse_arg(int argc, char **argv, int i)
     return 2;
 }
 
-uint8_t *fe_load_adf(void)
+bool fe_load_data(void)
 {
-    FILE *f = fopen(fe.adf_path, "rb");
-    if (!f) { fprintf(stderr, "cannot open disk image %s\n", fe.adf_path); return NULL; }
-    uint8_t *buf = malloc(901120);
-    size_t n = fread(buf, 1, 901120, f);
-    int extra = fgetc(f);
-    fclose(f);
-    if (n != 901120 || extra != EOF) { fprintf(stderr, "%s is not an 880 KB ADF\n", fe.adf_path); free(buf); return NULL; }
-    return buf;
+    if (fe.data_dir) return gamedata_load(fe.data_dir);
+    /* inside the app bundle SDL_GetBasePath() is Contents/Resources/ */
+    static char bundled[1024];
+    const char *base = SDL_GetBasePath();
+    if (base) {
+        snprintf(bundled, sizeof bundled, "%sdata", base);
+        FILE *f = NULL;
+        char probe[1100];
+        snprintf(probe, sizeof probe, "%s/loader.bin", bundled);
+        if ((f = fopen(probe, "rb"))) { fclose(f); fe.data_dir = bundled; return gamedata_load(bundled); }
+    }
+    fe.data_dir = "gamefiles/data";
+    return gamedata_load(fe.data_dir);
 }
 
-void amiga_boot(const uint8_t *adf)
+void amiga_boot(void)
 {
     memset(chipram, 0, sizeof chipram);
     custom_reset();
     cia_reset();
     paula_reset();
-    floppy_insert(adf, 901120);
-    /* do the boot block's job (no Kickstart): load the 4 KB loader to $70000 */
-    memcpy(&chipram[0x70000], adf + 0xBB200, 0x1000);
+    /* do the boot block's job (no Kickstart): the 4 KB loader goes to $70000 */
+    memcpy(&chipram[0x70000], gamedata_loader(), 0x1000);
     /* Kickstart leaves the master interrupt enable and disk DMA on */
     cu.intena = 0x4000;
     cu.dmacon = 0x0200 | 0x0010;
