@@ -1,0 +1,7 @@
+# Game data and ROMs are never committed or shipped
+gamefiles/
+*.adf
+*.rom
+*.zip
+build/
+.DS_Store

@@ -1,0 +1,32 @@
+# Plan — native macOS port of New Year Lemmings 1992 (Amiga)
+
+Goal: the original game, statically recompiled from 68000 code to C, running natively on
+macOS (arm64 + x86_64), shipped as a signed, notarised `.dmg` with the game disk bundled.
+
+## Steps
+
+1. **Chip layer + internal emulator harness**
+   Native C reimplementation of the Amiga parts the game uses (chip RAM, CIA timers/keyboard,
+   interrupts, Copper, Blitter, bitplanes + sprites, Paula audio, floppy controller with MFM
+   generated from the ADF). Musashi 68000 core plugged in **as an internal dev tool only**.
+   No Kickstart: the harness does the boot block's job (load 0x1000 bytes from disk offset
+   0xBB200 to 0x70000, set D0/D1/D2, jump).
+   *Check:* boots to the menu and plays; screenshots match the FS-UAE reference.
+2. **Code capture**
+   Run the game in the harness, record every executed instruction address and dump memory
+   once the game code is loaded/unpacked. Combine with REA (Ghidra) analysis to get full
+   function boundaries and jump tables. Report any code generated at run time.
+3. **Static recompiler (68000 → C)**
+   Generator turns the captured code into C functions over the same CPU-state struct and
+   memory interface. Lockstep comparison against the harness (registers + memory per
+   block) until identical over recorded play sessions.
+4. **Native app + release**
+   SDL3 front end (Retina scaling, full screen, mouse capture, audio, pause), disk bundled in
+   Resources with a sha1 check at start-up, universal binary, Developer ID signing,
+   notarisation, `.dmg`. Tested by you on your Mac before any commit.
+
+## Dropped
+- Holiday Lemmings 1993 (out of scope).
+- Launcher / import / download flow (disk is bundled).
+- Offline file-table/decompression tools and PNG previews (the harness runs the real loader).
+- Removing crack marks ("FLT RULEZ!" sign and loading picture stay).
