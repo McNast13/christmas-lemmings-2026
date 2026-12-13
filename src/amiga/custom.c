@@ -86,7 +86,6 @@ uint16_t custom_read(uint32_t reg)
     case 0x088: cu.coppc = cu.cop1lc; cu.cop_waiting = false; return 0;   /* strobes also fire on read (clr.w) */
     case 0x08A: cu.coppc = cu.cop2lc; cu.cop_waiting = false; return 0;
     }
-    if (amiga_verbose) amiga_log("read of write-only custom reg %03x", reg);
     return 0xFFFF;
 }
 
@@ -111,7 +110,6 @@ void custom_write(uint32_t reg, uint16_t v)
     if (reg >= 0x180 && reg < 0x1C0) { log_color((reg - 0x180) >> 1, v); return; }
     if (reg >= 0x0A0 && reg < 0x0E0) {
         int ch = (reg - 0xA0) >> 4;
-        if (amiga_verbose >= 2) amiga_log("aud%d reg %x = %04x", ch, reg & 0xF, v);
         switch (reg & 0xF) {
         case 0x0: cu.aud[ch].lc = (cu.aud[ch].lc & 0xFFFF) | ((uint32_t)(v & 0x1F) << 16); break;
         case 0x2: cu.aud[ch].lc = (cu.aud[ch].lc & 0xFFFF0000) | (v & 0xFFFE); break;
@@ -207,7 +205,6 @@ void custom_write(uint32_t reg, uint16_t v)
     case 0x108: cu.bpl1mod = (int16_t)(v & 0xFFFE); break;
     case 0x10A: cu.bpl2mod = (int16_t)(v & 0xFFFE); break;
     default:
-        if (amiga_verbose) amiga_log("write custom %03x = %04x (ignored)", reg, v);
         break;
     }
 }
@@ -247,7 +244,6 @@ static void copper_step(void)
     if (!(w1 & 1)) {
         uint16_t reg = w1 & 0x1FE;
         if (reg < 0x40 && !(reg >= 0x20 && cu.copper_danger)) {
-            if (amiga_verbose) amiga_log("copper halted by write to %03x", reg);
             cu.cop_waiting = true;
             cu.cop_wait_v = 0xFF; cu.cop_wait_h = 0xFE; cu.cop_mask_v = 0x7F; cu.cop_mask_h = 0xFE;
             return;
@@ -291,8 +287,6 @@ static void sprites_line(void)
     for (int s = 0; s < 8; s++) {
         int vstart = (cu.sprpos[s] >> 8) | ((cu.sprctl[s] & 4) << 6);
         int vstop = (cu.sprctl[s] >> 8) | ((cu.sprctl[s] & 2) << 7);
-        if (amiga_verbose >= 3 && cu.spr_state[s] != 3)
-            amiga_log("spr%d state %d pt %06x pos %04x ctl %04x vs %d ve %d", s, cu.spr_state[s], cu.sprpt[s], cu.sprpos[s], cu.sprctl[s], vstart, vstop);
         if (cu.spr_state[s] == 0) {
             uint16_t pos = chip_r16(cu.sprpt[s]), ctl = chip_r16(cu.sprpt[s] + 2);
             cu.sprpt[s] += 4;
@@ -588,9 +582,6 @@ void blitter_start(uint16_t bltsize)
     int h = bltsize >> 6, w = bltsize & 0x3F;
     if (!h) h = 1024;
     if (!w) w = 64;
-    if (amiga_verbose > 1)
-        amiga_log("blit con0 %04x con1 %04x %dx%d A %06x B %06x C %06x D %06x", cu.bltcon0, cu.bltcon1, w, h,
-                  cu.bltpt[0], cu.bltpt[1], cu.bltpt[2], cu.bltpt[3]);
     if (cu.bltcon1 & 1) {
         blit_line(h);
         custom_raise(0x0040);

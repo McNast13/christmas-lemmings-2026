@@ -46,7 +46,6 @@ void paula_dma_changed(uint16_t old, uint16_t now)
         bool is = (now & 0x0200) && (now & (1 << i));
         if (is && !was) {
             chan_start(i);
-            if (amiga_verbose) amiga_log("aud%d start lc %06x len %u per %u vol %u", i, cu.aud[i].lc, cu.aud[i].len, cu.aud[i].per, cu.aud[i].vol);
         }
         if (!is && was) { ch[i].on = false; ch[i].sample = 0; }
     }

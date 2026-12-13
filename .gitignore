@@ -1,10 +1,7 @@
-# Game files: committed are the unpacked game files (data, data_mod), the mod kit's edits (mod)
-# and the recompiler inputs (analysis/code_image.bin, analysis/cov). Disk images, ROMs, memory
-# dumps and other analysis files are not.
+# Game files: committed are the modded game files the app runs (data_mod) and the recompiler
+# inputs (analysis/code_image.bin, analysis/cov). Disk images, ROMs and anything else are not.
 gamefiles/*
-!gamefiles/data/
 !gamefiles/data_mod/
-!gamefiles/mod/
 !gamefiles/analysis/
 gamefiles/analysis/*
 !gamefiles/analysis/code_image.bin

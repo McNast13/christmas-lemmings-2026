@@ -1,5 +1,5 @@
 /* Amiga OCS chip layer — native C reimplementation of the parts New Year Lemmings 1992 uses.
- * Shared by the internal emulator harness (Musashi) and the recompiled native build. */
+ * Used by the recompiled native build. */
 #ifndef AMIGA_H
 #define AMIGA_H
 
@@ -120,11 +120,10 @@ int     paula_fetch(int16_t *out_stereo, int frames);  /* pull mixed samples (48
 void    input_mouse_move(int dx, int dy);
 void    input_mouse_buttons(bool left, bool right);
 
-/* ---- CPU interface (implemented by the harness or the recompiled runtime) ---- */
+/* ---- CPU interface (implemented by the recompiled runtime) ---- */
 void    cpu_set_irq(int level);
 
 /* ---- diagnostics ---- */
-extern int amiga_verbose;
 void    amiga_log(const char *fmt, ...);
 
 #endif

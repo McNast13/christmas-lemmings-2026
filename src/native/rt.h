@@ -16,13 +16,6 @@ void rt_quit(uint32_t from_pc);      /* game jumped into ROM: QUIT */
 void rt_fatal(const char *what, uint32_t pc);
 void rt_stop_wait(uint32_t ipl);     /* STOP: run the chips until an interrupt above ipl is pending */
 
-/* verification hooks (no-ops unless built with RT_VERIFY) */
-#ifdef RT_VERIFY
-void rt_verify_abort(void);
-void rt_verify_summary(void);
-void rt_verify_block(uint32_t pc, const uint32_t *D, const uint32_t *A, uint32_t sr, uint32_t usp, uint32_t ssp);
-#endif
-
 /* ---- memory ---- */
 uint32_t rt_io_read8(uint32_t a);
 uint32_t rt_io_read16(uint32_t a);
@@ -31,10 +24,6 @@ void rt_io_write8(uint32_t a, uint32_t v);
 void rt_io_write16(uint32_t a, uint32_t v);
 void rt_io_write32(uint32_t a, uint32_t v);
 
-#ifdef RT_VERIFY
-uint32_t rd8(uint32_t a); uint32_t rd16(uint32_t a); uint32_t rd32(uint32_t a);
-void wr8(uint32_t a, uint32_t v); void wr16(uint32_t a, uint32_t v); void wr32(uint32_t a, uint32_t v);
-#else
 static inline uint32_t rd8(uint32_t a)
 {
     a &= 0xFFFFFF;
@@ -67,7 +56,6 @@ static inline void wr32(uint32_t a, uint32_t v)
     if (a < 0x1FFFFD) { chip_w16(a, (uint16_t)(v >> 16)); chip_w16(a + 2, (uint16_t)v); }
     else rt_io_write32(a, v);
 }
-#endif
 
 /* ---- flags ---- */
 typedef struct { uint32_t x, n, z, v, c; } Flags;

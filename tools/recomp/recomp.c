@@ -3,7 +3,7 @@
  *   recomp <code_image.bin> <out.c> <coverage files...>
  *
  * The code image is a 1 MB chip-RAM image holding every code region at its execution address.
- * Coverage files list executed instruction addresses (from the harness); they seed discovery,
+ * Coverage files list executed instruction addresses (recorded from play); they seed discovery,
  * which then follows static control flow to find code that was not executed.
  *
  * Output: one C function game_run() containing a switch over every instruction address.
@@ -708,7 +708,6 @@ int main(int argc, char **argv)
     emit("#define CHECK(a) if (rt_cyc >= rt_next_event) { pc = (a); goto do_sync; }\n");
     emit("#define SET_SR(v) do { uint32_t _n = (v), _s = (_n >> 13) & 1; if (_s != srS) { if (_s) { usp = A[7]; A[7] = ssp; } else { ssp = A[7]; A[7] = usp; } srS = _s; } srT = (_n >> 15) & 1; ipl = (_n >> 8) & 7; CCR_SET(F, _n); } while (0)\n");
     emit("#define EXC(vec, ret) do { uint32_t _sr = SR_OF(F, srT, srS, ipl); if (!srS) { usp = A[7]; A[7] = ssp; srS = 1; } srT = 0; A[7] -= 4; wr32(A[7], (ret)); A[7] -= 2; wr16(A[7], _sr); pc = rd32((vec) * 4); rt_cyc += 34; } while (0)\n");
-    emit("#ifdef RT_VERIFY\n#define VBLK(a) rt_verify_block((a), D, A, SR_OF(F, srT, srS, ipl), usp, ssp)\n#define VABORT() rt_verify_abort()\n#else\n#define VBLK(a)\n#define VABORT()\n#endif\n\n");
     emit("void game_run(void)\n{\n");
     emit("    uint32_t D[8], A[8], usp, ssp, srS, srT, ipl, pc;\n    Flags F;\n");
     emit("    for (int i = 0; i < 8; i++) { D[i] = rt_cpu.D[i]; A[i] = rt_cpu.A[i]; }\n");
@@ -716,7 +715,7 @@ int main(int argc, char **argv)
     emit("    usp = rt_cpu.usp; ssp = rt_cpu.ssp; pc = rt_cpu.pc;\n");
     emit("    goto dispatch;\n");
     emit("do_sync:\n    rt_sync();\n");
-    emit("    { int lvl = rt_irq_level(); if (lvl > (int)ipl || lvl == 7) { VABORT(); EXC(24 + lvl, pc); ipl = (uint32_t)lvl; } }\n");
+    emit("    { int lvl = rt_irq_level(); if (lvl > (int)ipl || lvl == 7) { EXC(24 + lvl, pc); ipl = (uint32_t)lvl; } }\n");
     emit("dispatch:\n    pc &= 0xFFFFFF;\n    if (rt_cyc >= rt_next_event) goto do_sync;\n");
     emit("    switch (pc) {\n");
 
@@ -733,11 +732,11 @@ int main(int argc, char **argv)
         m68k_disassemble(dis, a, M68K_CPU_TYPE_68000);
         for (char *c = dis; *c; c++) if (*c == '*' || *c == '/') *c = '.';
         emit("    case 0x%06X: L_%06X: /* %s */\n", a, a, dis);
-        if (is_target[a >> 1]) emit("        CHECK(0x%06Xu); VBLK(0x%06Xu);\n", a, a);
+        if (is_target[a >> 1]) emit("        CHECK(0x%06Xu);\n", a);
         if (a == 0x006638 || a == 0x07945C) {
             /* the game's and the boot loader's disk routine: native, serves the game files
              * (src/amiga/gamedata.c), then returns like RTS */
-            emit("        { VABORT(); rt_cyc += 100; gamedata_disk_call(D, A); pc = rd32(A[7]); A[7] += 4; goto dispatch; }\n");
+            emit("        { rt_cyc += 100; gamedata_disk_call(D, A); pc = rd32(A[7]); A[7] += 4; goto dispatch; }\n");
             prev_end = 0xFFFFFFFF;
             continue;
         }

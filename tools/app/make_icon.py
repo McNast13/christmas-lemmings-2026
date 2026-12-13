@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Make the app icon (.icns) from the game's own menu art: the Santa-hat lemming above the LEVEL
-sign in the Icons picture. Run at build time so no game art is committed.
+sign in the Icons picture. Run at build time.
 
   python3 tools/app/make_icon.py <game data dir> <out.icns>
 """
@@ -12,17 +12,54 @@ import sys
 import tempfile
 import zlib
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'modkit'))
-import modkit  # noqa: E402
 
 X0, Y0, W, H = 290, 102, 84, 42      # crop in the 640x192 hi-res picture (a row is 2 pixels tall)
 SIZE, INSET, RADIUS = 1024, 100, 185  # macOS icon grid: 824 px rounded square on a 1024 canvas
 
 
+def read_ilbm(d):
+    """IFF ILBM (with or without the FORM header, ByteRun1 or plain): (width, pixels, palette)."""
+    o, end = (12, 8 + struct.unpack('>I', d[4:8])[0]) if d[:4] == b'FORM' else (4, len(d))
+    pal, body = [], b''
+    while o + 8 <= end:
+        t, n = d[o:o + 4], struct.unpack('>I', d[o + 4:o + 8])[0]
+        c = d[o + 8:o + 8 + n]
+        if t == b'BMHD':
+            w, h, _, _, planes, _, comp = struct.unpack('>HHhhBBB', c[:11])
+        elif t == b'CMAP':
+            pal = [tuple(c[i:i + 3]) for i in range(0, n // 3 * 3, 3)]
+        elif t == b'BODY':
+            body = c
+        o += 8 + n + (n & 1)
+    bpr = (w + 15) // 16 * 2
+    need = bpr * planes * h
+    if comp == 1:
+        out, i = bytearray(), 0
+        while len(out) < need and i < len(body):
+            n = body[i]
+            i += 1
+            if n < 128:
+                out += body[i:i + n + 1]
+                i += n + 1
+            elif n > 128:
+                out += bytes([body[i]]) * (257 - n)
+                i += 1
+    else:
+        out = bytearray(body)
+    out = out[:need].ljust(need, b'\0')
+    px = bytearray(w * h)
+    for y in range(h):
+        for p in range(planes):
+            row = (y * planes + p) * bpr
+            for x in range(w):
+                if out[row + (x >> 3)] & (0x80 >> (x & 7)):
+                    px[y * w + x] |= 1 << p
+    return w, px, pal
+
+
 def main():
     data, out = sys.argv[1], sys.argv[2]
-    pic = modkit.Ilbm(open(os.path.join(data, 'Icons'), 'rb').read())
-    px, pal = pic.pixels(), pic.pal
+    width, px, pal = read_ilbm(open(os.path.join(data, 'Icons'), 'rb').read())
     inner = SIZE - 2 * INSET
     rows = []
     for y in range(SIZE):
@@ -38,7 +75,7 @@ def main():
                 continue
             sx = X0 + ix * W // inner
             sy = Y0 + iy * H // inner
-            r, g, b = pal[px[sy * pic.w + sx]]
+            r, g, b = pal[px[sy * width + sx]]
             row[x * 4:x * 4 + 4] = bytes((r, g, b, 255))
         rows.append(bytes(row))
     raw = b''.join(b'\0' + r for r in rows)

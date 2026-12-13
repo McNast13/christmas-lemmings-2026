@@ -4,7 +4,6 @@
 #include <stdio.h>
 
 uint8_t chipram[CHIP_SIZE];
-int amiga_verbose = 0;
 
 void amiga_log(const char *fmt, ...)
 {

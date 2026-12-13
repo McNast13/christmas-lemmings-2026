@@ -2,8 +2,8 @@
  *
  * The game (at $6638) and its boot loader (at $7945C) each carry the same disk routine: called
  * with a command in D1, it drives the floppy hardware directly and returns a status in D0.
- * This file is a native replacement, called in place of those routines (by the recompiled code
- * and by the internal harness). Commands, from the game code and a trace of every call:
+ * This file is a native replacement, called in place of those routines by the recompiled code.
+ * Commands, from the game code and a trace of every call:
  *   0  load file: A0 = name, A1 = destination. D1 = bytes loaded.
  *   1  load level D0 (2048 bytes) to A1. D1 = its disk offset.
  *   2  read the file table (disk 0x400-0x13FF, 4 KB) into the buffer set by command 5.
@@ -12,7 +12,7 @@
  * Only D0 and D1 are changed (the original saves D2-D7/A0-A6). The work area at A5 is updated
  * the way the original leaves it: +$4 drive, +$6 table buffer, +$A track buffer, +$E bytes read,
  * +$12 track, +$14 status, +$16 saved INTENA.
- * Files come from the data folder written by tools/unpack_disk.py. */
+ * Files come from the game files folder (gamefiles/data_mod, or the app bundle's). */
 #include "amiga.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,7 +67,7 @@ bool gamedata_load(const char *dir)
         snprintf(name, sizeof name, "level%d.lvl", i + 1);
         ok &= load_blob(dir, name, &levels[i], LEVEL_SIZE);
     }
-    if (!ok) fprintf(stderr, "game data folder %s is incomplete (create it with tools/unpack_disk.py)\n", dir);
+    if (!ok) fprintf(stderr, "game data folder %s is incomplete\n", dir);
     banner_load(dir);
     return ok;
 }
@@ -162,7 +162,7 @@ void gamedata_disk_call(uint32_t *D, const uint32_t *A)
     D[0] = (uint32_t)(int32_t)status;
 }
 
-/* Menu banner text (optional banner.txt in the data folder, written by tools/modkit).
+/* Menu banner text (optional banner.txt in the game files folder).
  * The menu's scrolling banner is a list of messages inside the packed Code file, unpacked by the
  * game to $7D87-$801A (15 messages) with an end marker $FE at $801B. Each message is: a byte the
  * game sets to $28 / clears (x position), a y byte, the text, 00, FF. The game keeps pointers to

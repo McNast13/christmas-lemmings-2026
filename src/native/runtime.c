@@ -99,9 +99,6 @@ int main(int argc, char **argv)
     rt_cpu.A[7] = rt_cpu.usp;
     rt_cpu.ssp = 0x0007FFF0;
     rt_cpu.pc = 0x70000;
-#ifdef RT_VERIFY
-    atexit(rt_verify_summary);
-#endif
     fe_before_frame(0);
     game_run();
     return 0;

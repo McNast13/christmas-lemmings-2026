@@ -6,7 +6,7 @@
 # Environment (all optional):
 #   APP_NAME        application name (default "Christmas Lemmings 2026"); the .dmg is named
 #                   after it without spaces, e.g. ChristmasLemmings2026-1.0.0.dmg
-#   GAME_DATA_DIR   game files to bundle (default gamefiles/data; e.g. gamefiles/data_mod)
+#   GAME_DATA_DIR   game files to bundle (default gamefiles/data_mod)
 #   APP_BUNDLE_ID   CFBundleIdentifier (default com.example.christmaslemmings2026)
 #   SIGN_IDENTITY   codesign identity, e.g. "Developer ID Application: Name (TEAMID)".
 #                   Default "-" = ad-hoc (runs on this Mac; other Macs will block it).
@@ -18,7 +18,7 @@ set -e
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 B=${APP_BUILD_DIR:-$HOME/Library/Caches/NewYearLemmings/build-app}
-DATA=${GAME_DATA_DIR:-$ROOT/gamefiles/data}
+DATA=${GAME_DATA_DIR:-$ROOT/gamefiles/data_mod}
 ID=${SIGN_IDENTITY:--}
 NAME=${APP_NAME:-Christmas Lemmings 2026}
 FILE=$(printf %s "$NAME" | tr -d ' ')

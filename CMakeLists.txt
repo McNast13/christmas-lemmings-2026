@@ -2,8 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 # APP_BUNDLE=ON builds the shippable app (named by APP_NAME, default "Christmas Lemmings 2026"): universal (arm64 + x86_64), SDL3
 # built from source and linked statically, game files in Contents/Resources/data. Use a separate
-# build folder (tools/app/build_app.sh). OFF (default) is the development build: Homebrew SDL3,
-# plus the internal harness and the verification build.
+# build folder (tools/app/build_app.sh). OFF (default) is a local build with Homebrew SDL3.
 option(APP_BUNDLE "Build the universal macOS app bundle" OFF)
 if(APP_BUNDLE)
   set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
@@ -36,13 +35,13 @@ else()
   set(SDL_LIB SDL3::SDL3)
 endif()
 
-# Native Amiga chip layer (shared by the harness and the native build)
+# Native Amiga chip layer
 add_library(amiga STATIC
   src/amiga/mem.c src/amiga/custom.c src/amiga/cia.c src/amiga/paula.c src/amiga/gamedata.c)
 target_include_directories(amiga PUBLIC src/amiga)
 target_compile_options(amiga PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
-# Host front end (SDL3 window, audio, input, test tooling)
+# Host front end (SDL3 window, audio, input)
 add_library(frontend STATIC src/frontend/frontend.c)
 target_include_directories(frontend PUBLIC src/frontend)
 target_link_libraries(frontend PUBLIC amiga ${SDL_LIB})
@@ -50,13 +49,13 @@ target_link_libraries(frontend PUBLIC amiga ${SDL_LIB})
 set(MUSASHI ${CMAKE_SOURCE_DIR}/third_party/musashi)
 set(MUSASHI_SRC ${MUSASHI}/m68kcpu.c ${MUSASHI}/m68kops.c ${MUSASHI}/m68kdasm.c ${MUSASHI}/softfloat/softfloat.c)
 
-# Static recompiler (host tool)
+# Static recompiler (host tool; uses Musashi's disassembler and cycle table only)
 add_executable(recomp tools/recomp/recomp.c ${MUSASHI_SRC})
-target_include_directories(recomp PRIVATE src/harness ${MUSASHI})
-target_compile_definitions(recomp PRIVATE MUSASHI_CNF="m68kconf_hl.h")
+target_include_directories(recomp PRIVATE tools/recomp ${MUSASHI})
+target_compile_definitions(recomp PRIVATE MUSASHI_CNF="m68kconf_recomp.h")
 
-# Generated C for the game code. Inputs come from the game files via the harness
-# (tools/recomp/capture.sh) and are never committed.
+# Generated C for the game code, from the recompiler inputs in gamefiles/analysis (the game's code
+# image and the executed-address lists used as discovery seeds).
 set(CODE_IMAGE ${CMAKE_SOURCE_DIR}/gamefiles/analysis/code_image.bin)
 file(GLOB COVERAGE ${CMAKE_SOURCE_DIR}/gamefiles/analysis/cov/*.txt)
 add_custom_command(
@@ -67,11 +66,11 @@ add_custom_command(
 set_source_files_properties(${CMAKE_BINARY_DIR}/game_code.c PROPERTIES COMPILE_OPTIONS "-O1;-Wno-unused-label;-Wno-unused-variable;-Wno-parentheses-equality")
 
 if(APP_BUNDLE)
-  # Game files to bundle: the originals, or e.g. gamefiles/data_mod from the mod kit
-  set(GAME_DATA_DIR ${CMAKE_SOURCE_DIR}/gamefiles/data CACHE PATH "Game files to put in the app")
+  # Game files to bundle
+  set(GAME_DATA_DIR ${CMAKE_SOURCE_DIR}/gamefiles/data_mod CACHE PATH "Game files to put in the app")
   set(APP_BUNDLE_ID "com.example.christmaslemmings2026" CACHE STRING "CFBundleIdentifier")
   if(NOT EXISTS ${GAME_DATA_DIR}/loader.bin)
-    message(FATAL_ERROR "${GAME_DATA_DIR} has no game files: run tools/unpack_disk.py first")
+    message(FATAL_ERROR "${GAME_DATA_DIR} has no game files")
   endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   set(ICON ${CMAKE_BINARY_DIR}/AppIcon.icns)
@@ -103,17 +102,4 @@ else()
   target_include_directories(newyear_lemmings PRIVATE src/native)
   target_compile_definitions(newyear_lemmings PRIVATE "APP_NAME=\"${APP_NAME}\"")
   target_link_libraries(newyear_lemmings PRIVATE frontend)
-
-  # Internal emulator harness (development only, never shipped)
-  add_executable(lemmings_harness src/harness/main.c ${MUSASHI_SRC})
-  target_include_directories(lemmings_harness PRIVATE src/harness ${MUSASHI})
-  target_compile_definitions(lemmings_harness PRIVATE MUSASHI_CNF="m68kconf_hl.h")
-  target_link_libraries(lemmings_harness PRIVATE frontend)
-
-  # Verification build (development only): every recompiled block is re-run on Musashi
-  # from the same state and compared (registers, flags, memory accesses).
-  add_executable(newyear_lemmings_verify src/native/runtime.c src/native/verify.c ${CMAKE_BINARY_DIR}/game_code.c ${MUSASHI_SRC})
-  target_include_directories(newyear_lemmings_verify PRIVATE src/native ${MUSASHI})
-  target_compile_definitions(newyear_lemmings_verify PRIVATE RT_VERIFY MUSASHI_CNF="m68kconf_verify.h")
-  target_link_libraries(newyear_lemmings_verify PRIVATE frontend)
 endif()

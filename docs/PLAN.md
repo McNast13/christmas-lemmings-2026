@@ -46,3 +46,14 @@ Front end: window sized to the screen, Cmd+F / Cmd+Return / F11 full screen, Cmd
 macOS, F12 frees the mouse and a click takes it back, error dialog when game files are missing.
 Mod kit (`tools/modkit`, data in gamefiles/mod -> gamefiles/data_mod): level settings, menu and
 loading pictures, and the menu banner (`banner.txt`, the whole message list).
+
+## Trimmed to the modded build (2026-12-13)
+
+At the user's request the repository now holds only what the modded build needs to build and run:
+the chip layer, front end, runtime, recompiler (with the parts of Musashi it uses for decoding and
+cycle counts), the recompiler inputs (gamefiles/analysis/code_image.bin, cov/), the modded game
+files (gamefiles/data_mod) and the app build (tools/app). Removed, and still in commit ce00afa: the
+Musashi harness and the verification build, the front end's test options (headless, screenshots,
+WAV, dumps, pokes, level skip, scripted clicks), capture.sh, covdis, the disk/unpack tools, the mod
+kit, the original game files (gamefiles/data) and the mod sources (gamefiles/mod). The sections
+above describe the project as it was built and checked with those tools.

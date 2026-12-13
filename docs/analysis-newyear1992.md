@@ -115,3 +115,14 @@ are not needed. `banner.txt` in the data folder (mod kit) gives the whole list; 
 it compactly over the unpacked list with its own $FE, once the game's list is in place, and moves
 any pointer already into the list to the same message number. Check: all 15 messages shown
 centred in order and wrapping to the first; verify build 0 mismatches (32.3M blocks).
+
+## Trimmed to the modded build (2026-12-13)
+
+At the user's request the repository now holds only what the modded build needs to build and run:
+the chip layer, front end, runtime, recompiler (with the parts of Musashi it uses for decoding and
+cycle counts), the recompiler inputs (gamefiles/analysis/code_image.bin, cov/), the modded game
+files (gamefiles/data_mod) and the app build (tools/app). Removed, and still in commit ce00afa: the
+Musashi harness and the verification build, the front end's test options (headless, screenshots,
+WAV, dumps, pokes, level skip, scripted clicks), capture.sh, covdis, the disk/unpack tools, the mod
+kit, the original game files (gamefiles/data) and the mod sources (gamefiles/mod). The sections
+above describe the project as it was built and checked with those tools.
