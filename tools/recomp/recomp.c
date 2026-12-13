@@ -733,6 +733,11 @@ int main(int argc, char **argv)
         for (char *c = dis; *c; c++) if (*c == '*' || *c == '/') *c = '.';
         emit("    case 0x%06X: L_%06X: /* %s */\n", a, a, dis);
         if (is_target[a >> 1]) emit("        CHECK(0x%06Xu);\n", a);
+        if (a == 0x0032D0) {
+            /* menu set-up, just before the banner's first message is drawn: apply banner.txt
+             * (src/amiga/gamedata.c). The game's code is fully unpacked by now. */
+            emit("        gamedata_banner_apply();\n");
+        }
         if (a == 0x006638 || a == 0x07945C) {
             /* the game's and the boot loader's disk routine: native, serves the game files
              * (src/amiga/gamedata.c), then returns like RTS */

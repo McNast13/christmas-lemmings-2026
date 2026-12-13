@@ -165,20 +165,20 @@ void gamedata_disk_call(uint32_t *D, const uint32_t *A)
 /* Menu banner text (optional banner.txt in the game files folder).
  * The menu's scrolling banner is a list of messages inside the packed Code file, unpacked by the
  * game to $7D87-$801A (15 messages) with an end marker $FE at $801B. Each message is: a byte the
- * game sets to $28 / clears (x position), a y byte, the text, 00, FF. The game keeps pointers to
- * the current and next message at $82D2/$82D6 (A5 = $81E6, +$EC/+$F0) and goes back to $7D87 when
- * the next byte is $FE. It repaints the banner background before drawing each message, so only
- * the leading spaces (centring in 40 characters) are needed.
- * banner.txt lines "N = text" (N = 1, 2, 3, ... in order) give the whole list. Once the game has
- * unpacked its own list (all 15 message ends in place), the new list is written over it with its
- * own end marker, and any pointers already into the list are moved to the same message number. */
+ * game sets to $28 / clears (x position), a y byte, the text, 00, FF. The game goes back to $7D87
+ * when the next byte is $FE, and repaints the banner background before drawing each message, so
+ * only the leading spaces (centring in 40 characters) are needed.
+ * banner.txt lines "N = text" (N = 1, 2, 3, ... in order) give the whole list. It is written over
+ * the game's list from the recompiled code at $32D0, where the menu sets up the banner, just
+ * before the first message is drawn. Not earlier: the game unpacks its code over several frames
+ * and its unpacker copies from bytes it has already written, so text written while it runs ends
+ * up in other messages (it broke the level-results text). Only written when the game's own list
+ * is there (all 15 message ends in place), so the second and later menus leave it alone. */
 #define BANNER_ADDR  0x7D87u
 #define BANNER_END   0x801Bu              /* original end marker: the space is $7D87-$801A */
 #define BANNER_MAX   32
 #define BANNER_LEN   40
-#define BANNER_PTRS  0x82D2u
 static uint8_t banner_list[BANNER_END - BANNER_ADDR + 1];
-static uint32_t banner_off[BANNER_MAX];
 static int banner_n, banner_size;
 
 static void banner_load(const char *dir)
@@ -200,7 +200,7 @@ static void banner_load(const char *dir)
         if (len > BANNER_LEN) len = BANNER_LEN;
         int pad = (BANNER_LEN - len) / 2, need = 2 + pad + len + 2;
         if (size + need + 1 > (int)sizeof banner_list) { ok = false; break; }
-        banner_off[n++] = (uint32_t)size;
+        n++;
         uint8_t *p = banner_list + size;
         p[0] = n == 1 ? 0x00 : 0x28;
         p[1] = 0;
@@ -226,12 +226,4 @@ void gamedata_banner_apply(void)
     }
     if (chipram[BANNER_END] != 0xFE) return;
     memcpy(&chipram[BANNER_ADDR], banner_list, (size_t)banner_size);
-    for (int k = 0; k < 2; k++) {                  /* pointers already set: same message number */
-        uint32_t pa = BANNER_PTRS + 4u * (uint32_t)k;
-        uint32_t v = (uint32_t)chipram[pa] << 24 | chipram[pa + 1] << 16 | chipram[pa + 2] << 8 | chipram[pa + 3];
-        if (v < BANNER_ADDR || v > BANNER_END) continue;
-        int idx = (int)((v - BANNER_ADDR) / 44);
-        uint32_t nv = idx < banner_n ? BANNER_ADDR + banner_off[idx] : BANNER_ADDR + (uint32_t)banner_size - 1;
-        chipram[pa + 1] = (uint8_t)(nv >> 16); chipram[pa + 2] = (uint8_t)(nv >> 8); chipram[pa + 3] = (uint8_t)nv;
-    }
 }

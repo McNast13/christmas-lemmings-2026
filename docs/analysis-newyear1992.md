@@ -112,9 +112,19 @@ The game keeps current/next message pointers at $82D2/$82D6 (A5 = $81E6, +$EC/+$
 advanced at $487E, back to $7D87 on $FE), renders with $1516 (pairs of x,y + text up to 00, FF ends
 the message) and repaints the banner background ($32EC) before each message, so trailing spaces
 are not needed. `banner.txt` in the data folder (mod kit) gives the whole list; gamedata.c writes
-it compactly over the unpacked list with its own $FE, once the game's list is in place, and moves
-any pointer already into the list to the same message number. Check: all 15 messages shown
-centred in order and wrapping to the first; verify build 0 mismatches (32.3M blocks).
+it compactly over the game's list with its own $FE. Check: all 15 messages shown centred in order
+and wrapping to the first; verify build 0 mismatches (32.3M blocks).
+
+Correction (found by the user): the list was first written from the per-frame hook as soon as it
+appeared in memory. The game unpacks Code over several frames and its unpacker copies from bytes
+it has already written, so banner text leaked into later-unpacked text: the level-results screen
+showed "not1even one poor Lemming saved. Tr" and "Press left button to tr", with "Press right
+button for menu" missing. A/B runs (each mod change alone on the original files) showed only the
+banner caused it; the reference harness showed the same, so it was not the recompiler. Now the
+list is written from the recompiled code at $32D0 (menu set-up, just before the first message is
+drawn), after unpacking. Checks: level 2 + Escape results screen identical to the original files
+with the banner change; menu memory differs from the original only in the list, the banner
+pointers and the drawn banner; verify 0 mismatches (17.6M blocks).
 
 ## Trimmed to the modded build (2026-12-13)
 

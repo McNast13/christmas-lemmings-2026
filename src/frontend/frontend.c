@@ -142,7 +142,6 @@ void fe_before_frame(int f)
         if (lmb_hold > 0) lmb_hold--;
         if (rmb_hold > 0) rmb_hold--;
     }
-    gamedata_banner_apply();
 }
 
 bool fe_after_frame(int f)
