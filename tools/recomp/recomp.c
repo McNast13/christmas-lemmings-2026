@@ -652,17 +652,50 @@ int main(int argc, char **argv)
 
     /* discovery */
     O.on = false;
-    int bad = 0;
-    for (int i = 0; i < nwork; i++) {
-        D d;
-        decode_one(&d, work[i]);
-        if (d.bad) { bad++; continue; }
-        is_insn[work[i] >> 1] = 1;
-        if (d.fallthrough) push_work(d.p);
-        for (int k = 0; k < d.ntargets; k++) {
-            if (d.targets[k] < IMG_SIZE) { is_target[d.targets[k] >> 1] = 1; push_work(d.targets[k]); }
+    int bad = 0, done = 0, tables = 0, table_entries = 0;
+    for (;;) {
+        for (; done < nwork; done++) {
+            D d;
+            decode_one(&d, work[done]);
+            if (d.bad) { bad++; continue; }
+            is_insn[work[done] >> 1] = 1;
+            if (d.fallthrough) push_work(d.p);
+            for (int k = 0; k < d.ntargets; k++) {
+                if (d.targets[k] < IMG_SIZE) { is_target[d.targets[k] >> 1] = 1; push_work(d.targets[k]); }
+            }
         }
+        /* Jump tables: runs of BRA.W reached through a computed jump, which static flow cannot
+         * follow (e.g. the bomber particle plotter's "jmp (A4,D3.w)" into a table at $4080, the
+         * music player's entry table at $1561A and its command table after "jmp (2,PC,D1.w)").
+         * A table is a run of BRA.W at 4-byte stride starting at (or up to 8 bytes after) an
+         * address that discovered code takes with LEA (d16,PC) / LEA abs.l or jumps to with
+         * JMP/JSR (d8,PC,Xn). Every entry and its target are added, then discovery continues. */
+        int before = nwork;
+        for (int i = 0; i < before; i++) {
+            uint32_t a = work[i];
+            if (!is_insn[a >> 1] || a + 6 > IMG_SIZE) continue;
+            unsigned op = rdimg16(a);
+            uint32_t ref;
+            if ((op & 0xF1FF) == 0x41FA) ref = a + 2 + (uint32_t)(int16_t)rdimg16(a + 2);
+            else if ((op & 0xF1FF) == 0x41F9) ref = (rdimg16(a + 2) << 16 | rdimg16(a + 4)) & 0xFFFFFF;
+            else if (op == 0x4EFB || op == 0x4EBB) ref = a + 2 + (uint32_t)(int8_t)img[a + 3];
+            else continue;
+            for (uint32_t s = ref; s <= ref + 8 && s + 8 <= IMG_SIZE; s += 2) {
+                if (s & 1) break;
+                if (!(img[s] == 0x60 && img[s + 1] == 0 && img[s + 4] == 0x60 && img[s + 5] == 0)) continue;
+                int n = 0;
+                for (uint32_t e = s; e + 4 <= IMG_SIZE && img[e] == 0x60 && img[e + 1] == 0; e += 4, n++) {
+                    uint32_t t = (e + 2 + (uint32_t)(int16_t)rdimg16(e + 2)) & 0xFFFFFF;
+                    if (!queued[e >> 1]) { is_target[e >> 1] = 1; push_work(e); table_entries++; }
+                    if (t < IMG_SIZE) { is_target[t >> 1] = 1; push_work(t); }
+                }
+                if (n) tables++;
+                break;
+            }
+        }
+        if (nwork == done) break;
     }
+    fprintf(stderr, "recomp: jump tables: %d found, %d entries added\n", tables, table_entries);
     qsort(work, nwork, sizeof *work, cmp_u32);
     int ninsn = 0;
     for (int i = 0; i < nwork; i++) if (is_insn[work[i] >> 1]) ninsn++;

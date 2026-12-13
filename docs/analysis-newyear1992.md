@@ -85,3 +85,33 @@ table. The rebuilt table is byte-identical to disk 0x400-0x13FF (checked by the 
 Floppy emulation removed. Checks: return values match a trace of the real routine; game code,
 table, Icons and panel1 in memory identical at the menu; levels 1-4 and QUIT play; verify build
 0 mismatches over boot, menu, Level 1, Level 2 briefing (22.8M blocks). Loading is now instant.
+
+## Jump tables missed by coverage (2026-12-13)
+
+Found by play: setting off a bomber stopped the native build with "no recompiled code at 0040bc".
+The capture sessions never exploded a bomber, and static flow cannot follow computed jumps, so
+three BRA.W tables had entries that were never compiled: $4080 (bomber particle plotter,
+`jmp (A4,D3.w)`, 16/16 missing), $1561A (music/sound player entry points, 8/18 missing) and
+$15CEA (music command handlers after `jmp (2,PC,D1.w)`, 24/28 missing). The recompiler now treats
+a run of BRA.W at 4-byte stride as a table when discovered code takes its address with
+LEA (d16,PC) / LEA abs.l or jumps there with JMP/JSR (d8,PC,Xn), adds every entry and target, and
+repeats discovery: 20 tables, 307 more instructions (all inside those three tables), 0
+undecodable. All 11 JMP/JSR through a register in the code go into one of these three tables
+(base loaded just before the jump); the new code adds none. Immediates that look like code addresses
+were checked and are data pointers. Check: a scripted Level 1 session with bombers (test copy of the
+game files with 10 bombers) executes 4342 addresses, 114 of them missing from the old build and
+0 from the new; verify build 0 mismatches (19.8M blocks). Front-end test option `--clickrel
+F:DX:DY` moves the pointer relative to where it is, without the top-left parking that scrolls
+the level view.
+
+## Menu banner (2026-12-13)
+
+The scrolling banner on the menu is a list inside the packed Code file, unpacked to $7D87-$801A
+(15 messages of 44 bytes: x byte, y byte, 40 characters, 00, FF) with end marker $FE at $801B.
+The game keeps current/next message pointers at $82D2/$82D6 (A5 = $81E6, +$EC/+$F0; set at $32D0,
+advanced at $487E, back to $7D87 on $FE), renders with $1516 (pairs of x,y + text up to 00, FF ends
+the message) and repaints the banner background ($32EC) before each message, so trailing spaces
+are not needed. `banner.txt` in the data folder (mod kit) gives the whole list; gamedata.c writes
+it compactly over the unpacked list with its own $FE, once the game's list is in place, and moves
+any pointer already into the list to the same message number. Check: all 15 messages shown
+centred in order and wrapping to the first; verify build 0 mismatches (32.3M blocks).

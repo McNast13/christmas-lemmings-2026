@@ -9,6 +9,13 @@ The originals in gamefiles/data (from tools/unpack_disk.py) are never changed. O
 changed are rewritten, so a build with no edits gives files identical to the originals.
 Standard library only.
 
+Banner: banner.txt (optional, written by you): the whole list of the menu's scrolling banner,
+one "N = text" line per message, numbered 1, 2, 3... in order, up to 40 characters each
+(centred). The game has 15 messages in 660 bytes; each message takes 4 bytes plus its text and
+centring spaces, so more, shorter messages fit. The list sits inside the packed Code file, so the
+game files are not changed: banner.txt is copied into data_mod and the game writes the list into
+memory once its own is unpacked (src/amiga/gamedata.c).
+
 Levels: levelN.lvl, standard Lemmings format (2048 bytes): release rate, lemmings, to save,
 minutes, eight skill counts, title in the last 32 bytes.
 
@@ -283,6 +290,33 @@ def parse_levels_txt(path):
     return levels
 
 
+# ---------------------------------------------------------------- banner text
+BANNER_LEN, BANNER_SPACE = 40, 0x801B - 0x7D87 + 1     # 660 bytes of messages + end marker
+BANNER_CHARS = set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,!?\'&/^-:()%')
+
+
+def parse_banner_txt(path):
+    slots = {}
+    for ln, line in enumerate(open(path, encoding='utf-8'), 1):
+        s = line.strip()
+        if not s or s.startswith('#'):
+            continue
+        key, sep, val = s.partition('=')
+        key, val = key.strip(), val.strip()
+        if not sep or not key.isdigit() or int(key) != len(slots) + 1:
+            die(f'banner.txt line {ln}: expected "{len(slots) + 1} = text" (messages numbered 1, 2, 3... in order)')
+        if len(val) > BANNER_LEN:
+            die(f'banner.txt line {ln}: message is {len(val)} characters, the limit is {BANNER_LEN}')
+        bad = sorted(set(val) - BANNER_CHARS)
+        if bad:
+            die(f'banner.txt line {ln}: characters the banner font may not have: {"".join(bad)!r}')
+        slots[int(key)] = val
+    size = sum(4 + (BANNER_LEN - len(t)) // 2 + len(t) for t in slots.values()) + 1
+    if size > BANNER_SPACE:
+        die(f'banner.txt: the messages need {size} bytes, the game has room for {BANNER_SPACE}')
+    return slots
+
+
 # ---------------------------------------------------------------- commands
 def read(path):
     if not os.path.exists(path):
@@ -363,6 +397,17 @@ def build():
             note += (f'; {off_palette} pixels used colours outside the picture\'s palette and were '
                      f'matched to the nearest palette colour')
         changes.append(note)
+
+    # menu banner
+    bn = os.path.join(MOD, 'banner.txt')
+    if os.path.exists(bn):
+        slots = parse_banner_txt(bn)
+        if slots:
+            with open(os.path.join(OUT, 'banner.txt'), 'w') as f:
+                for k, t in sorted(slots.items()):
+                    f.write(f'{k} = {t}\n')
+            size = sum(4 + (BANNER_LEN - len(t)) // 2 + len(t) for t in slots.values()) + 1
+            changes.append(f'banner: {len(slots)} messages, {size} of {BANNER_SPACE} bytes')
 
     for c in changes or ['no changes: the files are identical to the originals']:
         print(' - ' + c)

@@ -1,5 +1,8 @@
 /* Native runtime for the recompiled game: keeps the chip layer in step with the cycle count
  * of the translated code, routes I/O, delivers interrupts, drives the host front end. */
+#ifndef APP_NAME
+#define APP_NAME "Christmas Lemmings 2026"   /* set by CMake (APP_NAME) */
+#endif
 #include "rt.h"
 #include "frontend.h"
 #include <stdio.h>
@@ -58,7 +61,9 @@ void rt_quit(uint32_t pc)
 
 void rt_fatal(const char *what, uint32_t pc)
 {
-    fprintf(stderr, "FATAL: %s %06x (frame %d)\n", what, pc, frame);
+    char msg[256];
+    snprintf(msg, sizeof msg, "Internal error: %s %06x (frame %d).", what, pc, frame);
+    fe_error(APP_NAME, msg);
     fe_shutdown();
     exit(3);
 }
@@ -79,10 +84,13 @@ int main(int argc, char **argv)
         if (!used) { fprintf(stderr, "unknown argument %s\n", argv[i]); return 2; }
         i += used - 1;
     }
-    if (!fe_load_data()) return 1;
+    if (!fe_load_data()) {
+        fe_error(APP_NAME, "The game files are missing or damaged. Please download the app again.");
+        return 1;
+    }
     amiga_boot();
     for (int v = 2; v < 64; v++) mem_write32((uint32_t)v * 4, STUB_ADDR);
-    if (!fe_init("New Year Lemmings")) return 1;
+    if (!fe_init(APP_NAME)) return 1;
 
     /* CPU state the boot block leaves: user mode, memory probe result for 1 MB chip */
     rt_cpu.D[0] = 0x80000; rt_cpu.D[1] = 0x80000; rt_cpu.D[2] = 0x0F00;

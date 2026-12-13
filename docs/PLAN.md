@@ -32,3 +32,17 @@ macOS (arm64 + x86_64), shipped as a signed, notarised `.dmg` with the game file
   ($6638, and the boot loader's copy at $7945C) is replaced by native code serving the files.
 - Offline file-table/decompression tools and PNG previews (the harness runs the real loader).
 - Removing crack marks ("FLT RULEZ!" sign and loading picture stay).
+
+## App bundle (step 4, in progress)
+
+`tools/app/build_app.sh` builds `Christmas Lemmings 2026.app` (name set by APP_NAME; universal arm64 + x86_64, macOS 11+,
+SDL3 3.4.22 built from source and linked statically, icon made at build time from the game's
+menu art, game files in Contents/Resources/data), signs it and makes `dist/ChristmasLemmings2026-<v>.dmg`.
+Build folder: ~/Library/Caches/NewYearLemmings/build-app (outside iCloud: an SDL source tree and
+a .dmg written into the iCloud-synced project folder were damaged). Signing is ad hoc until a
+Developer ID Application certificate exists; then SIGN_IDENTITY + NOTARY_PROFILE notarise and
+staple. Bundled files: GAME_DATA_DIR (default gamefiles/data; gamefiles/data_mod for a modded build).
+Front end: window sized to the screen, Cmd+F / Cmd+Return / F11 full screen, Cmd shortcuts go to
+macOS, F12 frees the mouse and a click takes it back, error dialog when game files are missing.
+Mod kit (`tools/modkit`, data in gamefiles/mod -> gamefiles/data_mod): level settings, menu and
+loading pictures, and the menu banner (`banner.txt`, the whole message list).

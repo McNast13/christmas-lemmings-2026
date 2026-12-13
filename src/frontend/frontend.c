@@ -19,7 +19,7 @@ static int npokes;
 typedef struct { int frame; const char *path; } Dump;
 static Dump dumps[16];
 static int ndumps;
-typedef struct { int frame, dx, dy; } Click;
+typedef struct { int frame, dx, dy, rel; } Click;
 static Click clicks[64];
 static int nclicks;
 
@@ -54,8 +54,8 @@ int fe_parse_arg(int argc, char **argv, int i)
         dumps[ndumps].frame = atoi(v);
         const char *c = strchr(v, ':');
         dumps[ndumps++].path = c ? c + 1 : "dump.bin";
-    } else if (!strcmp(a, "--click") && nclicks < 64) {
-        Click c = { 0 };
+    } else if ((!strcmp(a, "--click") || !strcmp(a, "--clickrel")) && nclicks < 64) {
+        Click c = { .rel = !strcmp(a, "--clickrel") };
         sscanf(v, "%d:%d:%d", &c.frame, &c.dx, &c.dy);
         clicks[nclicks++] = c;
     } else return 0;
@@ -100,7 +100,18 @@ bool fe_init(const char *title)
     }
     if (fe.headless) return true;
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return false; }
-    win = SDL_CreateWindow(title, CANVAS_W * 2, CANVAS_H * 4, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    /* up to 2x the 704x576 picture, but no more than 90% of the usable screen */
+    float scale = 2.0f;
+    SDL_Rect usable;
+    if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable)) {
+        float sw = 0.9f * (float)usable.w / CANVAS_W, sh = 0.9f * (float)usable.h / (CANVAS_H * 2);
+        if (sw < scale) scale = sw;
+        if (sh < scale) scale = sh;
+        if (scale < 1.0f) scale = 1.0f;
+    }
+    win = SDL_CreateWindow(title, (int)(CANVAS_W * scale), (int)(CANVAS_H * 2 * scale),
+                           SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (!win) { fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError()); return false; }
     ren = SDL_CreateRenderer(win, NULL);
     SDL_SetRenderVSync(ren, 0);       /* paced to PAL 50 Hz in fe_after_frame, not to the display */
     SDL_SetRenderLogicalPresentation(ren, CANVAS_W, CANVAS_H * 2, SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -148,15 +159,25 @@ void fe_before_frame(int f)
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) quit = true;
             else if (e.type == SDL_EVENT_MOUSE_MOTION) input_mouse_move((int)e.motion.xrel, (int)e.motion.yrel);
-            else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+            else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !SDL_GetWindowRelativeMouseMode(win)) {
+                SDL_SetWindowRelativeMouseMode(win, true);   /* click to take the mouse back (F12 frees it) */
+            } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
                 bool d = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
                 /* a quick tap can press and release within one frame: hold presses for
                  * at least 3 frames so the game's once-per-frame poll sees them */
                 if (e.button.button == SDL_BUTTON_LEFT) { lmb = d; if (d) lmb_hold = 3; }
                 if (e.button.button == SDL_BUTTON_RIGHT) { rmb = d; if (d) rmb_hold = 3; }
             } else if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
-                if (e.key.scancode == SDL_SCANCODE_F12 && e.type == SDL_EVENT_KEY_DOWN) {
+                bool down = e.type == SDL_EVENT_KEY_DOWN, cmd = (e.key.mod & SDL_KMOD_GUI) != 0;
+                SDL_Scancode sc = e.key.scancode;
+                if (down && sc == SDL_SCANCODE_F12) {
                     SDL_SetWindowRelativeMouseMode(win, !SDL_GetWindowRelativeMouseMode(win));
+                } else if (down && !e.key.repeat && (sc == SDL_SCANCODE_F11 ||
+                           (cmd && (sc == SDL_SCANCODE_F || sc == SDL_SCANCODE_RETURN)))) {
+                    bool fs = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
+                    SDL_SetWindowFullscreen(win, !fs);
+                } else if (cmd && down) {
+                    /* Cmd shortcuts belong to macOS (Cmd+Q quits through the app menu) */
                 } else if (!e.key.repeat) {
                     int k = amiga_key(e.key.scancode);
                     if (k >= 0) cia_key_event((uint8_t)k, e.type == SDL_EVENT_KEY_DOWN);
@@ -168,10 +189,11 @@ void fe_before_frame(int f)
         if (rmb_hold > 0) rmb_hold--;
     }
     /* scripted clicks: from frame F, park the pointer in the top-left corner (60 frames),
-     * move to (x, y) counts from there (60 frames), then click */
+     * move to (x, y) counts from there (60 frames), then click. --clickrel skips the parking
+     * (which scrolls the level view) and moves by (x, y) from wherever the pointer is. */
     for (int c = 0; c < nclicks; c++) {
         int t = f - clicks[c].frame;
-        if (t >= 0 && t < 60) input_mouse_move(-8, -8);
+        if (t >= 0 && t < 60 && !clicks[c].rel) input_mouse_move(-8, -8);
         else if (t >= 60 && t < 120) {
             int k = t - 60;
             int px = clicks[c].dx * k / 60, nx = clicks[c].dx * (k + 1) / 60;
@@ -182,6 +204,7 @@ void fe_before_frame(int f)
         if (t == 130) input_mouse_buttons(false, false);
     }
     for (int k = 0; k < npokes; k++) if (pokes[k].frame == f) mem_write8(pokes[k].addr, pokes[k].val);
+    gamedata_banner_apply();
 }
 
 static void save_bmp(const char *path)
@@ -241,6 +264,12 @@ bool fe_after_frame(int f)
     if (quit) return false;
     if (fe.frames >= 0 && f + 1 >= fe.frames) return false;
     return true;
+}
+
+void fe_error(const char *title, const char *msg)
+{
+    fprintf(stderr, "%s: %s\n", title, msg);
+    if (!fe.headless) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, msg, win);
 }
 
 void fe_shutdown(void)

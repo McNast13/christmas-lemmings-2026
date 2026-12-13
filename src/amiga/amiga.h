@@ -108,6 +108,7 @@ uint8_t cia_a_pra_inputs(void);
 bool    gamedata_load(const char *dir);           /* loads every game file, false if any is missing */
 const uint8_t *gamedata_loader(void);             /* the 4 KB second-stage loader (goes to $70000) */
 void    gamedata_disk_call(uint32_t *D, const uint32_t *A);  /* one call of the disk routine */
+void    gamedata_banner_apply(void);          /* menu banner text from banner.txt, once per frame */
 
 /* ---- audio ---- */
 void    paula_reset(void);

@@ -56,6 +56,8 @@ static bool load_blob(const char *dir, const char *name, Blob *b, uint32_t want)
     return ok;
 }
 
+static void banner_load(const char *dir);
+
 bool gamedata_load(const char *dir)
 {
     bool ok = load_blob(dir, "loader.bin", &loader, LOADER_SIZE);
@@ -66,6 +68,7 @@ bool gamedata_load(const char *dir)
         ok &= load_blob(dir, name, &levels[i], LEVEL_SIZE);
     }
     if (!ok) fprintf(stderr, "game data folder %s is incomplete (create it with tools/unpack_disk.py)\n", dir);
+    banner_load(dir);
     return ok;
 }
 
@@ -157,4 +160,78 @@ void gamedata_disk_call(uint32_t *D, const uint32_t *A)
     put16(a5 + 0x12, 0);
     put16(a5 + 0x14, (uint16_t)status);
     D[0] = (uint32_t)(int32_t)status;
+}
+
+/* Menu banner text (optional banner.txt in the data folder, written by tools/modkit).
+ * The menu's scrolling banner is a list of messages inside the packed Code file, unpacked by the
+ * game to $7D87-$801A (15 messages) with an end marker $FE at $801B. Each message is: a byte the
+ * game sets to $28 / clears (x position), a y byte, the text, 00, FF. The game keeps pointers to
+ * the current and next message at $82D2/$82D6 (A5 = $81E6, +$EC/+$F0) and goes back to $7D87 when
+ * the next byte is $FE. It repaints the banner background before drawing each message, so only
+ * the leading spaces (centring in 40 characters) are needed.
+ * banner.txt lines "N = text" (N = 1, 2, 3, ... in order) give the whole list. Once the game has
+ * unpacked its own list (all 15 message ends in place), the new list is written over it with its
+ * own end marker, and any pointers already into the list are moved to the same message number. */
+#define BANNER_ADDR  0x7D87u
+#define BANNER_END   0x801Bu              /* original end marker: the space is $7D87-$801A */
+#define BANNER_MAX   32
+#define BANNER_LEN   40
+#define BANNER_PTRS  0x82D2u
+static uint8_t banner_list[BANNER_END - BANNER_ADDR + 1];
+static uint32_t banner_off[BANNER_MAX];
+static int banner_n, banner_size;
+
+static void banner_load(const char *dir)
+{
+    char path[1024], line[256];
+    snprintf(path, sizeof path, "%s/banner.txt", dir);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    int n = 0, size = 0;
+    bool ok = true;
+    while (fgets(line, sizeof line, f)) {
+        char *eq = strchr(line, '=');
+        if (line[0] == '#' || !eq) continue;
+        if (atoi(line) != n + 1 || n == BANNER_MAX) { ok = false; break; }
+        char *t = eq + 1;
+        while (*t == ' ') t++;
+        int len = (int)strcspn(t, "\r\n");
+        while (len && t[len - 1] == ' ') len--;
+        if (len > BANNER_LEN) len = BANNER_LEN;
+        int pad = (BANNER_LEN - len) / 2, need = 2 + pad + len + 2;
+        if (size + need + 1 > (int)sizeof banner_list) { ok = false; break; }
+        banner_off[n++] = (uint32_t)size;
+        uint8_t *p = banner_list + size;
+        p[0] = n == 1 ? 0x00 : 0x28;
+        p[1] = 0;
+        memset(p + 2, ' ', (size_t)pad);
+        memcpy(p + 2 + pad, t, (size_t)len);
+        p[2 + pad + len] = 0;
+        p[3 + pad + len] = 0xFF;
+        size += need;
+    }
+    fclose(f);
+    if (!ok || !n) { fprintf(stderr, "%s ignored: messages must be numbered 1, 2, 3... and fit\n", path); return; }
+    banner_list[size++] = 0xFE;
+    banner_n = n;
+    banner_size = size;
+}
+
+void gamedata_banner_apply(void)
+{
+    if (!banner_n) return;
+    for (int i = 0; i < 15; i++) {                 /* the game's own list is in place */
+        uint32_t s = BANNER_ADDR + (uint32_t)i * 44;
+        if (chipram[s + 1] != 0 || chipram[s + 42] != 0 || chipram[s + 43] != 0xFF) return;
+    }
+    if (chipram[BANNER_END] != 0xFE) return;
+    memcpy(&chipram[BANNER_ADDR], banner_list, (size_t)banner_size);
+    for (int k = 0; k < 2; k++) {                  /* pointers already set: same message number */
+        uint32_t pa = BANNER_PTRS + 4u * (uint32_t)k;
+        uint32_t v = (uint32_t)chipram[pa] << 24 | chipram[pa + 1] << 16 | chipram[pa + 2] << 8 | chipram[pa + 3];
+        if (v < BANNER_ADDR || v > BANNER_END) continue;
+        int idx = (int)((v - BANNER_ADDR) / 44);
+        uint32_t nv = idx < banner_n ? BANNER_ADDR + banner_off[idx] : BANNER_ADDR + (uint32_t)banner_size - 1;
+        chipram[pa + 1] = (uint8_t)(nv >> 16); chipram[pa + 2] = (uint8_t)(nv >> 8); chipram[pa + 3] = (uint8_t)nv;
+    }
 }

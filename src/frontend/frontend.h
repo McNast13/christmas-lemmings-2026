@@ -23,5 +23,6 @@ void amiga_boot(void);               /* reset chips, place the loader at $70000 
 void fe_before_frame(int frame);     /* host events -> Amiga input, scripted input, pokes */
 bool fe_after_frame(int frame);      /* audio, dumps, shots, present, pace; false = stop */
 void fe_shutdown(void);
+void fe_error(const char *title, const char *msg);   /* stderr, plus a dialog unless headless */
 
 #endif
