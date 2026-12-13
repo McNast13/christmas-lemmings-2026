@@ -1,0 +1,17 @@
+# Menu banner: the whole list, one "N = text" per message, numbered 1, 2, 3... in order.
+# Up to 40 characters each, centred. "modkit.py build" checks that the list fits.
+1 = Christmas Lemmings 2026
+2 = Recomp by McNast13
+3 = Published by McNast13 2026
+4 = This version written by Dave Jones
+5 = with additional coding by Gaston
+6 = Animation by Gary Timmons
+7 = Graphics by Tony Smith
+8 = Additional graphics, Scott & Jamie
+9 = and some by Gaston^Splatt
+10 = Music by Tony Williams
+11 = Amiga music by Brian Johnston
+12 = Levels designed by Gaston^Splatt
+13 = Play and Enjoy.
+14 = and remember....
+15 = KILL SOME LEMMINGS FOR US!

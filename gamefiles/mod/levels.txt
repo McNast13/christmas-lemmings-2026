@@ -1,0 +1,79 @@
+# New Year Lemmings 1992: level settings. Edit the numbers, then run "modkit.py build".
+# Limits: release_rate 1-99, lemmings 1-100, to_save 0-lemmings, minutes 1-9, skills 0-99.
+# title: up to 31 characters.
+# Level 5 is on the disk but may not be reachable in the game.
+
+[level 1]
+title        = Do or die!
+release_rate = 99
+lemmings     = 50
+to_save      = 50
+minutes      = 1
+climbers     = 0
+floaters     = 0
+bombers      = 0
+blockers     = 0
+builders     = 0
+bashers      = 0
+miners       = 0
+diggers      = 0
+
+[level 2]
+title        = This is a typical Splatt level
+release_rate = 25
+lemmings     = 50
+to_save      = 25
+minutes      = 4
+climbers     = 5
+floaters     = 0
+bombers      = 25
+blockers     = 25
+builders     = 50
+bashers      = 25
+miners       = 25
+diggers      = 25
+
+[level 3]
+title        = The Killing Game Show II
+release_rate = 99
+lemmings     = 100
+to_save      = 85
+minutes      = 3
+climbers     = 0
+floaters     = 0
+bombers      = 5
+blockers     = 10
+builders     = 0
+bashers      = 0
+miners       = 0
+diggers      = 0
+
+[level 4]
+title        = The trip there and back again..
+release_rate = 1
+lemmings     = 75
+to_save      = 74
+minutes      = 4
+climbers     = 0
+floaters     = 0
+bombers      = 5
+blockers     = 5
+builders     = 50
+bashers      = 0
+miners       = 0
+diggers      = 0
+
+[level 5]
+title        = A whole new year of lemmings!!!
+release_rate = 1
+lemmings     = 10
+to_save      = 1
+minutes      = 9
+climbers     = 50
+floaters     = 50
+bombers      = 50
+blockers     = 50
+builders     = 99
+bashers      = 50
+miners       = 50
+diggers      = 50

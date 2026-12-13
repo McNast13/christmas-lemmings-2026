@@ -1,5 +1,14 @@
-# Game data and ROMs are never committed or shipped
-gamefiles/
+# Game files: committed are the unpacked game files (data, data_mod), the mod kit's edits (mod)
+# and the recompiler inputs (analysis/code_image.bin, analysis/cov). Disk images, ROMs, memory
+# dumps and other analysis files are not.
+gamefiles/*
+!gamefiles/data/
+!gamefiles/data_mod/
+!gamefiles/mod/
+!gamefiles/analysis/
+gamefiles/analysis/*
+!gamefiles/analysis/code_image.bin
+!gamefiles/analysis/cov/
 *.adf
 *.rom
 *.zip
