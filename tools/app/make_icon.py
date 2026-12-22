@@ -2,7 +2,7 @@
 """Make the app icon (.icns) from the game's own menu art: the Santa-hat lemming above the LEVEL
 sign in the Icons picture. Run at build time.
 
-  python3 tools/app/make_icon.py <game data dir> <out.icns>
+  python3 tools/app/make_icon.py <game data dir> <out.icns | out.ico>   (needs macOS: sips)
 """
 import os
 import shutil
@@ -57,6 +57,23 @@ def read_ilbm(d):
     return w, px, pal
 
 
+def write_ico(master, out, tmp):
+    """Windows .ico holding PNG images (16 to 256 px), resized from the master with sips."""
+    images = []
+    for s in (16, 24, 32, 48, 64, 128, 256):
+        p = os.path.join(tmp, f'ico_{s}.png')
+        subprocess.run(['sips', '-z', str(s), str(s), master, '--out', p], check=True, stdout=subprocess.DEVNULL)
+        images.append((s, open(p, 'rb').read()))
+    head = struct.pack('<HHH', 0, 1, len(images))
+    offset = 6 + 16 * len(images)
+    entries, blobs = b'', b''
+    for s, png in images:
+        entries += struct.pack('<BBBBHHII', s % 256, s % 256, 0, 0, 1, 32, len(png), offset + len(blobs))
+        blobs += png
+    with open(out, 'wb') as f:
+        f.write(head + entries + blobs)
+
+
 def main():
     data, out = sys.argv[1], sys.argv[2]
     width, px, pal = read_ilbm(open(os.path.join(data, 'Icons'), 'rb').read())
@@ -88,6 +105,9 @@ def main():
         with open(master, 'wb') as f:
             f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', SIZE, SIZE, 8, 6, 0, 0, 0))
                     + chunk(b'IDAT', zlib.compress(raw, 6)) + chunk(b'IEND', b''))
+        if out.endswith('.ico'):
+            write_ico(master, out, tmp)
+            return
         iconset = os.path.join(tmp, 'icon.iconset')
         os.mkdir(iconset)
         for s in (16, 32, 128, 256, 512):

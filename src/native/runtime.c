@@ -3,6 +3,9 @@
 #ifndef APP_NAME
 #define APP_NAME "Christmas Lemmings 2026"   /* set by CMake (APP_NAME) */
 #endif
+#ifdef _WIN32
+#include <SDL3/SDL_main.h>     /* Windows: SDL supplies WinMain, so there is no console window */
+#endif
 #include "rt.h"
 #include "frontend.h"
 #include <stdio.h>

@@ -43,7 +43,7 @@ static bool load_blob(const char *dir, const char *name, Blob *b, uint32_t want)
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (n <= 0 || n > CHIP_SIZE || (want && (uint32_t)n != want)) {
+    if (n <= 0 || (unsigned long)n > CHIP_SIZE || (want && (uint32_t)n != want)) {
         fprintf(stderr, "game file %s has the wrong size (%ld bytes)\n", path, n);
         fclose(f);
         return false;

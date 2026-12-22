@@ -44,6 +44,19 @@ IMG="$B/$FILE-$VERSION.dmg"
 STAGE=$(mktemp -d)
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
+if [ "$ID" = "-" ]; then
+  # not notarised: macOS blocks the first launch, so tell players how to allow it
+  cat > "$STAGE/If macOS blocks the game.txt" <<EOF
+$NAME is not signed by Apple, so macOS blocks it the first time it is opened.
+
+1. Drag "$NAME" into the Applications folder.
+2. Open it. macOS says it cannot be opened (or cannot check it for malicious software).
+   Click Done (or OK).
+3. Open System Settings > Privacy & Security, scroll down to Security, and click
+   "Open Anyway" next to the message about "$NAME". Confirm with your password.
+4. Open the game again and click "Open Anyway". From then on it opens normally.
+EOF
+fi
 rm -f "$IMG"
 hdiutil create -quiet -volname "$NAME" -srcfolder "$STAGE" -format UDZO -fs HFS+ "$IMG"
 rm -rf "$STAGE"

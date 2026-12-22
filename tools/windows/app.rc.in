@@ -1,0 +1,28 @@
+#include <winver.h>
+
+1 ICON "@ICON@"
+
+1 VERSIONINFO
+FILEVERSION     @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION  @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080904B0"
+    BEGIN
+      VALUE "FileDescription",  "@APP_NAME@"
+      VALUE "ProductName",      "@APP_NAME@"
+      VALUE "FileVersion",      "@PROJECT_VERSION@"
+      VALUE "ProductVersion",   "@PROJECT_VERSION@"
+      VALUE "InternalName",     "@APP_NAME@"
+      VALUE "OriginalFilename", "@APP_NAME@.exe"
+      VALUE "Comments",         "Based on New Year Lemmings 1992 by DMA Design / Psygnosis. Native port of the Amiga game."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x809, 1200
+  END
+END

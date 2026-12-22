@@ -127,7 +127,8 @@ void fe_before_frame(int f)
                 if (down && sc == SDL_SCANCODE_F12) {
                     SDL_SetWindowRelativeMouseMode(win, !SDL_GetWindowRelativeMouseMode(win));
                 } else if (down && !e.key.repeat && (sc == SDL_SCANCODE_F11 ||
-                           (cmd && (sc == SDL_SCANCODE_F || sc == SDL_SCANCODE_RETURN)))) {
+                           (cmd && (sc == SDL_SCANCODE_F || sc == SDL_SCANCODE_RETURN)) ||
+                           ((e.key.mod & SDL_KMOD_ALT) && sc == SDL_SCANCODE_RETURN))) {
                     bool fs = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
                     SDL_SetWindowFullscreen(win, !fs);
                 } else if (cmd && down) {
