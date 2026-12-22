@@ -1,0 +1,67 @@
+# Publishes a release from a finished Build run: the files that run made (the ones that were
+# tested), unchanged. Creates the tag v<version> at the commit the run built; the version comes
+# from CMakeLists.txt at that commit. Refuses if the tag already exists.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Run ID of the tested Build run (shown in its summary)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.build_run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the Build run
+        id: run
+        run: |
+          set -e
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '[.name, .conclusion, .head_branch, .head_sha] | @tsv' > run.tsv
+          IFS=$'\t' read -r NAME CONCLUSION BRANCH SHA < run.tsv
+          echo "run $RUN_ID: $NAME, $CONCLUSION, $BRANCH, $SHA"
+          [ "$NAME" = "Build" ] || { echo "::error::run $RUN_ID is not a Build run"; exit 1; }
+          [ "$CONCLUSION" = "success" ] || { echo "::error::run $RUN_ID did not succeed"; exit 1; }
+          [ "$BRANCH" = "main" ] || { echo "::error::run $RUN_ID did not build main"; exit 1; }
+          VERSION=$(git show "$SHA:CMakeLists.txt" | sed -n 's/^project([^ ]* VERSION \([0-9.]*\).*/\1/p')
+          [ -n "$VERSION" ] || { echo "::error::no version in CMakeLists.txt"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::tag v$VERSION already exists: bump the version in CMakeLists.txt"; exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files-${{ steps.run.outputs.version }}
+          path: files
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Check the files against the Build run's checksums
+        run: cd files && ls -l && sha256sum -c SHA256SUMS.txt
+
+      - name: Create the tag and the release
+        env:
+          VERSION: ${{ steps.run.outputs.version }}
+          SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          set -e
+          sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > notes.md
+          { echo; echo '**SHA-256**'; echo '```'; cat files/SHA256SUMS.txt; echo '```'; } >> notes.md
+          gh release create "v$VERSION" --target "$SHA" --title "Christmas Lemmings 2026 $VERSION" \
+            --notes-file notes.md files/*.dmg files/*.exe files/*.zip files/SHA256SUMS.txt

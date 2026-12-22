@@ -1,0 +1,53 @@
+# Builds the macOS .dmg and the Windows installer and zip, and keeps them as one artifact.
+# Download that artifact, test it, then run the Release workflow with this run's ID: the release
+# publishes these exact files.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools for the Windows cross-build
+        run: brew install mingw-w64 nsis
+
+      - name: macOS app and .dmg
+        run: tools/app/build_app.sh
+
+      - name: Windows installer and zip
+        run: tools/windows/build_windows.sh
+
+      - name: Checksums
+        id: files
+        run: |
+          cd dist
+          shasum -a 256 -- *.dmg *.exe *.zip | tee SHA256SUMS.txt
+          VERSION=$(sed -n 's/^project([^ ]* VERSION \([0-9.]*\).*/\1/p' ../CMakeLists.txt)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Build $VERSION from \`${GITHUB_SHA::7}\`"
+            echo "Release this exact build: run the Release workflow with run ID **$GITHUB_RUN_ID**."
+            echo '```'; cat SHA256SUMS.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files-${{ steps.files.outputs.version }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
