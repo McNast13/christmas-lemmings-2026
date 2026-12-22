@@ -24,6 +24,26 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
+set(MUSASHI ${CMAKE_SOURCE_DIR}/third_party/musashi)
+set(MUSASHI_SRC ${MUSASHI}/m68kcpu.c ${MUSASHI}/m68kops.c ${MUSASHI}/m68kdasm.c ${MUSASHI}/softfloat/softfloat.c)
+
+# Static recompiler (host tool; uses Musashi's disassembler and cycle table only)
+set(RECOMP_HOST "" CACHE FILEPATH "Recompiler built for the build machine (when cross-compiling)")
+if(RECOMP_HOST)
+  set(RECOMP_CMD ${RECOMP_HOST})
+else()
+  add_executable(recomp tools/recomp/recomp.c ${MUSASHI_SRC})
+  target_include_directories(recomp PRIVATE tools/recomp ${MUSASHI})
+  target_compile_definitions(recomp PRIVATE MUSASHI_CNF="m68kconf_recomp.h")
+  set(RECOMP_CMD recomp)
+endif()
+
+# RECOMP_ONLY=ON configures just the recompiler (the host tool for a cross build: no SDL3 needed)
+option(RECOMP_ONLY "Configure only the recompiler" OFF)
+if(RECOMP_ONLY)
+  return()
+endif()
+
 if(APP_BUNDLE OR WIN32)
   include(FetchContent)
   set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -55,19 +75,6 @@ add_library(frontend STATIC src/frontend/frontend.c)
 target_include_directories(frontend PUBLIC src/frontend)
 target_link_libraries(frontend PUBLIC amiga ${SDL_LIB})
 
-set(MUSASHI ${CMAKE_SOURCE_DIR}/third_party/musashi)
-set(MUSASHI_SRC ${MUSASHI}/m68kcpu.c ${MUSASHI}/m68kops.c ${MUSASHI}/m68kdasm.c ${MUSASHI}/softfloat/softfloat.c)
-
-# Static recompiler (host tool; uses Musashi's disassembler and cycle table only)
-set(RECOMP_HOST "" CACHE FILEPATH "Recompiler built for the build machine (when cross-compiling)")
-if(RECOMP_HOST)
-  set(RECOMP_CMD ${RECOMP_HOST})
-else()
-  add_executable(recomp tools/recomp/recomp.c ${MUSASHI_SRC})
-  target_include_directories(recomp PRIVATE tools/recomp ${MUSASHI})
-  target_compile_definitions(recomp PRIVATE MUSASHI_CNF="m68kconf_recomp.h")
-  set(RECOMP_CMD recomp)
-endif()
 
 # Generated C for the game code, from the recompiler inputs in gamefiles/analysis (the game's code
 # image and the executed-address lists used as discovery seeds).

@@ -20,7 +20,7 @@ command -v x86_64-w64-mingw32-gcc >/dev/null || { echo "needs MinGW-w64: brew in
 command -v makensis >/dev/null || { echo "needs NSIS: brew install nsis"; exit 1; }
 
 # 1. the recompiler runs here during the build, so build it for this Mac
-cmake -S . -B "$B/host" -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake -S . -B "$B/host" -DCMAKE_BUILD_TYPE=Release -DRECOMP_ONLY=ON >/dev/null
 cmake --build "$B/host" -j"$(sysctl -n hw.ncpu)" --target recomp
 
 # 2. the game for Windows
