@@ -8,13 +8,19 @@ on:
     branches: [main]
     paths-ignore: ['README.md', 'docs/**']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Where to build'
+        type: choice
+        options: [macos-15, self-hosted]
+        default: macos-15
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","macOS","ARM64"]') || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
